@@ -1,32 +1,34 @@
-# The Arkkeepers
+# The Arkkeepers — Race to Camp
 
-**Build the Ark. Cross the Jordan. Make it to Jerusalem.**
+One trail. Eight friends. Get back to camp first.
 
-Start in a desert camp with a pile of wood and gold. Before long, you’re carrying the Ark across a river and marching around the walls of Jericho. Want a quick challenge? Jump into **Trials** and see if you can get the Ark past a rival company.
+An arcade runner through the hills of Hormah: dodge rocks, jump fallen logs, and race your friends to Moses and the Ark. You keep running automatically. A stumble slows you down, then you're back in it.
 
 **[Play The Arkkeepers](https://zeidal-ruzouq.github.io/ARKKeepers/)**
 
-- **Story** — Play through six chapters with Hebrew and English dialogue side by side.
-- **Trials** — Pick a keeper, read the rival’s next move, and decide when to brace or push ahead.
-- **3D Ark** — Open it from Pause or at a story checkpoint. Spin it around and lift the lid to see inside.
+## Get racing
 
-Click or tap to move and interact. You can also use **WASD** or **arrow keys** to move, **E** to interact, and **Esc** to pause.
+Host a race, add a clue for the Ark hidden in your classroom, and send your friends the room code. Two to eight players join on their own devices. A race takes about three minutes.
 
-## Where things are
+Swipe sideways to change lanes and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Everyone gets the same trail. First place gets the clue; a tie shares it. Everyone can explore the 3D Ark at the end.
 
-| Path | What’s inside |
-| --- | --- |
-| [docs/index.html](docs/index.html) | The game screen, menus, and dialogue boxes. |
-| [docs/game/](docs/game/) | `game.js` connects the controls and screen. `engine.js` handles movement and chapters. The other files handle dialogue, trials, pixel art, and sound. |
-| [docs/ark/](docs/ark/) | The 3D model and viewer code. The downloadable model is [ark.glb](docs/assets/ark.glb). |
-| [docs/styles/](docs/styles/) | Styles for the game, menus, and touch controls. |
-| [scripts/](scripts/) and [tests/](tests/) | Local preview, asset builders, and checks for the journey, movement, dialogue, trials, and model. |
+Keep the host page open. PeerJS connects the browsers over WebRTC. Room codes need internet, and some school networks may block connections.
 
-Run `node scripts/serve.mjs` and open [localhost:4173](http://127.0.0.1:4173) to play locally. Run `node --test` to check the game. No packages to install.
+## Inside the repo
 
-## Screenshots
+- **[docs/multiplayer/](docs/multiplayer/)** — race rules, shared course, room connections, controls, and the scrolling trail.
+- **[docs/game/](docs/game/)** — pixel drawing tools and generated music and sound.
+- **[docs/ark/](docs/ark/)** — the interactive Ark viewer. [Download the model](docs/assets/ark.glb).
+- **[docs/styles/](docs/styles/)** — the menus and touch controls.
+- **[scripts/](scripts/)** and **[tests/](tests/)** — local preview, model builder, and game checks.
 
-![Gathering supplies at camp, with dialogue in Hebrew and English](screenshots/gameplay.jpg)
-![The golden Ark in the 3D viewer](screenshots/ark.jpg)
+Run `node scripts/serve.mjs`, then open [localhost:4173](http://127.0.0.1:4173). Run `node --test` for the checks.
 
-Class project by Zeid Al Ruzouq, Jackson Hanselman, and Thomas Lapp.
+## A look at the game
+
+![Racing friends along the trail](screenshots/gameplay.jpg)
+![The 3D Ark at camp](screenshots/ark.jpg)
+
+Inspired by [Numbers 14:40–45](https://mechon-mamre.org/p/pt/pt0414.htm): the advance failed, and Moses and the Ark stayed in camp. The race, obstacles, and opening Hebrew narration are adaptations.
+
+By Zeid Al Ruzouq, Jackson Hanselman, and Thomas Lapp. Connections use [PeerJS](https://peerjs.com/), with its [MIT license](docs/vendor/peerjs-LICENSE.txt).

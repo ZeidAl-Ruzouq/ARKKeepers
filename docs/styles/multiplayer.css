@@ -1,0 +1,599 @@
+:root {
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  color: #f3e5bd;
+  background: #26392e;
+  color-scheme: dark;
+  font-synthesis: none;
+  --gold: #edd18c;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#game {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  height: 100dvh;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid #ead09366;
+  background: #334637;
+  padding: 13px 21px;
+  border-radius: 3px;
+  touch-action: manipulation;
+}
+button:hover {
+  background: #415340;
+  border-color: var(--gold);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+canvas:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+input {
+  width: 100%;
+  padding: 13px 14px;
+  background: #1e3028b3;
+  color: #fff1cc;
+  border: 1px solid #d8c18b66;
+  border-radius: 3px;
+}
+input::placeholder {
+  color: #c2bd9e;
+}
+button.primary,
+#host,
+#startMatch,
+#playAgain {
+  background: var(--gold);
+  color: #26382c;
+  border-color: var(--gold);
+  font-weight: bold;
+}
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  padding: 10px 13px;
+  color: #d4cbaa;
+}
+button.quiet:hover {
+  color: #fff2cb;
+}
+button.cooldown {
+  opacity: 0.55;
+}
+[hidden] {
+  display: none !important;
+}
+#world,
+#ark3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#world {
+  image-rendering: pixelated;
+  outline: none;
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.home,
+.lobby,
+.intro {
+  background: #20382be8;
+}
+.home-content {
+  width: min(420px, calc(100% - 44px));
+  text-align: center;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #c4bf9b;
+}
+h1 {
+  font-size: clamp(22px, 5vw, 35px);
+  font-weight: normal;
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  margin: 20px 0 35px;
+}
+h1 strong {
+  font-size: clamp(28px, 6vw, 45px);
+  color: var(--gold);
+  letter-spacing: 0.035em;
+}
+h2 {
+  font-size: 25px;
+  color: var(--gold);
+  line-height: 1.3;
+}
+.home-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.home-buttons button {
+  flex: 1;
+  padding: 14px 8px;
+}
+#joinFields {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+#roomInput {
+  text-transform: uppercase;
+  min-width: 0;
+  letter-spacing: 0.15em;
+}
+.status {
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 20px;
+  margin: 15px 0;
+}
+.secondary {
+  color: #bcbca3;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.lobby-content {
+  width: min(390px, calc(100% - 44px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  text-align: center;
+}
+.room-code {
+  display: block;
+  margin: 8px auto 22px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.room-code:hover {
+  background: transparent;
+}
+.room-code > span:first-child {
+  display: block;
+  font-size: 40px;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+}
+.copy-label {
+  display: block;
+  font-size: 10px;
+  margin-top: 7px;
+  color: #c5c3a7;
+  letter-spacing: 0.05em;
+}
+.runner-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin: 0 0 26px;
+  font-size: 13px;
+}
+.runner-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.runner-list i {
+  width: 7px;
+  height: 16px;
+  display: inline-block;
+}
+#hostOptions label {
+  display: block;
+  text-align: left;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+#hostOptions label span {
+  color: #b5b69c;
+}
+#startMatch {
+  width: 100%;
+  margin-top: 12px;
+}
+#hud {
+  position: absolute;
+  top: max(22px, env(safe-area-inset-top));
+  left: 24px;
+  right: 118px;
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  text-shadow: 0 1px 3px #27382b;
+}
+.position {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+.position strong {
+  font-size: 28px;
+  color: #fff1be;
+}
+.position span {
+  font-size: 11px;
+}
+.race-progress {
+  width: 190px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#progress {
+  height: 5px;
+  background: #26372a70;
+  flex: 1;
+}
+#progressFill {
+  display: block;
+  height: 100%;
+  background: #fff0b5;
+  width: 0;
+}
+.camp-label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+#raceTime {
+  font-size: 12px;
+}
+#hudActions {
+  position: absolute;
+  right: 20px;
+  top: max(18px, env(safe-area-inset-top));
+  display: flex;
+  gap: 7px;
+}
+#hudActions button {
+  font-size: 18px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: #263b2a8c;
+  border-color: #e9d5a044;
+}
+#runControls {
+  position: absolute;
+  bottom: max(25px, env(safe-area-inset-bottom));
+  left: 26px;
+  right: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+#runControls button {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #293e2ccb;
+  border-color: #ead5a66b;
+  box-shadow: 0 3px 0 #20362666;
+}
+#runControls button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.lane-controls {
+  display: flex;
+  gap: 10px;
+}
+.lane-controls button {
+  height: 56px;
+  width: 60px;
+  padding: 0;
+  font-size: 36px;
+}
+#jumpButton {
+  height: 56px;
+  width: 112px;
+  font-size: 14px;
+}
+#finishNotice {
+  position: absolute;
+  top: 85px;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  color: #fff0be;
+  text-shadow: 0 1px 4px #26382b;
+}
+.intro-content {
+  width: min(590px, calc(100% - 50px));
+  text-align: center;
+}
+.story-pair {
+  margin: 35px 0;
+}
+.story-pair p {
+  line-height: 1.7;
+  font-size: 16px;
+}
+.story-pair [lang='he'] {
+  font-size: 25px;
+  color: var(--gold);
+}
+.race-prompt {
+  font-size: 18px;
+}
+.countdown {
+  display: block;
+  font-size: 38px;
+  color: var(--gold);
+  height: 50px;
+  margin-top: 20px;
+}
+.ending {
+  background: #182b25;
+}
+.result-copy {
+  position: absolute;
+  top: 28px;
+  left: 32px;
+  max-width: min(470px, calc(100% - 60px));
+  pointer-events: none;
+}
+.result-copy h2 {
+  margin: 8px 0;
+}
+.result-copy p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 5px 0;
+}
+#clueText {
+  color: #edcf91;
+  max-width: 390px;
+}
+.standings {
+  position: absolute;
+  right: 30px;
+  top: 30px;
+  width: 185px;
+  padding-left: 24px;
+  font-size: 12px;
+  color: #c9c7ad;
+}
+.standings li {
+  padding: 5px 0;
+}
+.standings li > span:first-child {
+  display: inline-block;
+  max-width: 100px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.standings li > span:last-child {
+  float: right;
+  color: #9daea0;
+}
+.result-buttons {
+  position: absolute;
+  left: 30px;
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.model-tools {
+  position: absolute;
+  right: 30px;
+  bottom: 28px;
+  display: flex;
+  gap: 8px;
+}
+.model-tools button {
+  font-size: 12px;
+  background: #2c3d30a6;
+  padding: 12px 14px;
+}
+#modelUnavailable {
+  position: absolute;
+  top: 50%;
+  padding: 20px;
+  background: #26392e;
+  font-size: 12px;
+}
+a {
+  color: var(--gold);
+}
+dialog {
+  width: min(420px, calc(100% - 36px));
+  border: 1px solid #a9a178;
+  background: #25392d;
+  color: #eee2bd;
+  padding: 30px;
+  max-height: 90dvh;
+}
+dialog::backdrop {
+  background: #182b25bb;
+}
+dialog h2 {
+  margin: 6px 0 23px;
+  font-size: 23px;
+}
+dialog p {
+  font-size: 13px;
+  line-height: 1.8;
+}
+dialog .close {
+  position: absolute;
+  right: 8px;
+  top: 5px;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  font-size: 24px;
+}
+.source-note {
+  font-size: 10px;
+  color: #a5ae95;
+  margin-top: 25px;
+}
+#menu > button:not(.close) {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 600px) {
+  #hud {
+    left: 18px;
+    right: 112px;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .position strong {
+    font-size: 25px;
+  }
+  .race-progress {
+    width: 105px;
+  }
+  #raceTime {
+    position: absolute;
+    top: 40px;
+    left: 0;
+    font-size: 11px;
+  }
+  #hudActions {
+    right: 15px;
+    gap: 5px;
+  }
+  #runControls {
+    left: 18px;
+    right: 18px;
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .lane-controls button {
+    width: 53px;
+    height: 55px;
+  }
+  #jumpButton {
+    width: 100px;
+    height: 55px;
+  }
+  .result-copy {
+    left: 22px;
+    top: 22px;
+    max-width: calc(100% - 44px);
+  }
+  .result-copy h2 {
+    font-size: 24px;
+  }
+  .result-copy p {
+    font-size: 12px;
+  }
+  .standings {
+    top: 175px;
+    right: 22px;
+    font-size: 11px;
+    width: 155px;
+    background: #182b2538;
+  }
+  .result-buttons {
+    left: 18px;
+    bottom: 75px;
+  }
+  .model-tools {
+    bottom: 22px;
+    right: 18px;
+  }
+  .story-pair [lang='he'] {
+    font-size: 23px;
+  }
+  .story-pair p {
+    font-size: 14px;
+  }
+}
+@media (max-height: 520px) {
+  h1 {
+    margin: 10px 0 18px;
+  }
+  .home-content > .eyebrow {
+    display: none;
+  }
+  .home-content .status {
+    margin: 5px;
+  }
+  .lobby-content {
+    max-height: calc(100% - 20px);
+  }
+  .room-code {
+    margin-bottom: 12px;
+  }
+  .room-code > span:first-child {
+    font-size: 30px;
+  }
+  .runner-list {
+    margin-bottom: 15px;
+  }
+  .intro-content .story-pair {
+    margin: 15px 0;
+  }
+  .intro-content .countdown {
+    font-size: 25px;
+    margin: 8px;
+  }
+  .standings {
+    top: 20px;
+  }
+  .result-copy {
+    top: 20px;
+  }
+  .result-buttons,
+  .model-tools {
+    bottom: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+  }
+}
