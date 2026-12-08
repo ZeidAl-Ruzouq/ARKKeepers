@@ -1,12 +1,12 @@
 import { PixelWorld } from '../game/pixels.js';
-import { buildCourse, FINISH_DISTANCE, jumpHeight } from './match.js';
+import { buildCourse, FINISH_DISTANCE, jumpHeight, LANE_COUNT, CENTER_LANE } from './match.js';
 
+const VIEW = 215;
 const noise = (n) => {
   const v = Math.sin(n * 127.1 + 31.7) * 43758.5453;
   return v - Math.floor(v);
 };
-const VIEW = 185;
-
+const LINEN = ['#e7d7b0', '#bb794e', '#7f9e95', '#c5ac72', '#b9b5a0'];
 export class RunWorld extends PixelWorld {
   constructor(canvas) {
     super(canvas);
@@ -14,167 +14,148 @@ export class RunWorld extends PixelWorld {
     this.seed = null;
     this.course = [];
     this.previousRound = -1;
+    this.visualDistance = null;
   }
   resize() {
-    this.height = innerHeight > innerWidth ? 680 : 460;
+    this.height = innerHeight > innerWidth ? 900 : 640;
     this.width = Math.round((this.height * innerWidth) / innerHeight);
     this.canvas.width = this.width;
     this.canvas.height = this.height;
-    this.c.imageSmoothingEnabled = false;
+    this.c.imageSmoothingEnabled = true;
   }
   project(z, lane, distance) {
-    const near = Math.max(0, Math.min(1.12, 1 - z / VIEW));
+    const near = Math.max(0, Math.min(1.15, 1 - z / VIEW));
     const depth = near * near;
-    const perspective = 0.055 + 0.945 * depth;
-    const curve = Math.sin((distance + z) / 320) - Math.sin(distance / 320);
-    const center = this.width / 2 + curve * this.width * 0.13 * near;
+    const scale = 0.025 + 0.975 * depth;
+    const bend =
+      (Math.sin((distance + z) / 460) - Math.sin(distance / 460)) * this.width * 0.15 * near;
     return {
-      x: center + ((lane - 1) * this.roadWidth * perspective) / 3,
-      y: this.height * 0.23 + this.height * 0.64 * depth,
-      scale: perspective,
-      width: this.roadWidth * perspective,
+      x: this.width / 2 + bend + ((lane - CENTER_LANE) * this.roadWidth * scale) / LANE_COUNT,
+      y: this.height * 0.28 + this.height * 0.59 * depth,
+      scale,
+      width: this.roadWidth * scale,
     };
   }
   drawRun(state, selfId, dt, time) {
     const players = state?.players || [];
-    const self = players.find((player) => player.id === selfId);
-    const active = players.filter((player) => player.finishTime === null);
+    const self = players.find((p) => p.id === selfId);
     const focus =
-      self?.finishTime !== null && self
-        ? active.sort((a, b) => b.distance - a.distance)[0] || self
+      self?.finishTime != null
+        ? players.filter((p) => p.finishTime === null).sort((a, b) => b.distance - a.distance)[0] ||
+          self
         : self;
-    const distance = focus?.distance || (state ? 0 : (time * 4) % 800);
-    const clock = state?.clock || time;
-    if (state?.seed !== this.seed) {
-      this.seed = state?.seed;
-      this.course = buildCourse(state?.seed || 8675);
-    }
-    if (state?.round !== this.previousRound) {
+    const target = focus?.distance ?? (state ? 0 : (time * 15) % 3800);
+    if (
+      state?.round !== this.previousRound ||
+      this.visualDistance === null ||
+      Math.abs(target - this.visualDistance) > 100
+    ) {
       this.positions.clear();
+      this.visualDistance = target;
       this.previousRound = state?.round;
     }
-    this.roadWidth = Math.min(this.width * 0.98, this.height * 1.35);
-    const c = this.c;
-    this.rect(0, 0, this.width, this.height, '#b9b18a');
-    this.rect(0, 0, this.width, this.height * 0.23, '#96a59a');
-    this.poly(
-      [
-        [0, this.height * 0.23],
-        [0, this.height * 0.14],
-        [this.width * 0.13, this.height * 0.05],
-        [this.width * 0.29, this.height * 0.16],
-        [this.width * 0.42, this.height * 0.08],
-        [this.width * 0.57, this.height * 0.23],
-      ],
-      '#7a8977',
-    );
-    this.poly(
-      [
-        [this.width * 0.38, this.height * 0.23],
-        [this.width * 0.56, this.height * 0.09],
-        [this.width * 0.68, this.height * 0.14],
-        [this.width * 0.82, this.height * 0.035],
-        [this.width, this.height * 0.17],
-        [this.width, this.height * 0.25],
-      ],
-      '#89937b',
-    );
-    this.rect(0, this.height * 0.24, this.width, this.height * 0.76, '#b8a477');
-    this.poly(
-      [
-        [0, this.height * 0.29],
-        [this.width * 0.2, this.height * 0.24],
-        [this.width * 0.37, this.height * 0.28],
-        [this.width * 0.52, this.height],
-        [0, this.height],
-      ],
-      '#ab9b74',
-    );
-    this.poly(
-      [
-        [this.width, this.height * 0.3],
-        [this.width * 0.86, this.height * 0.25],
-        [this.width * 0.67, this.height * 0.29],
-        [this.width * 0.54, this.height],
-        [this.width, this.height],
-      ],
-      '#afa07a',
-    );
-    for (let z = VIEW; z > 0; z -= 5) {
-      const a = this.project(z, 1, distance),
-        b = this.project(z - 5, 1, distance);
-      const shade = Math.floor((distance + z) / 12) % 2;
-      this.poly(
-        [
-          [a.x - a.width * 0.52, a.y],
-          [a.x + a.width * 0.52, a.y],
-          [b.x + b.width * 0.52, b.y],
-          [b.x - b.width * 0.52, b.y],
-        ],
-        shade ? '#a58d63' : '#ac956a',
-      );
-      this.poly(
-        [
-          [a.x - a.width * 0.47, a.y],
-          [a.x + a.width * 0.47, a.y],
-          [b.x + b.width * 0.47, b.y],
-          [b.x - b.width * 0.47, b.y],
-        ],
-        shade ? '#d0b780' : '#cbb17b',
-      );
-      for (const line of [-1 / 6, 1 / 6]) {
-        this.poly(
-          [
-            [a.x + a.width * line, a.y],
-            [a.x + a.width * line + Math.max(1, a.scale), a.y],
-            [b.x + b.width * line + Math.max(1, b.scale), b.y],
-            [b.x + b.width * line, b.y],
-          ],
-          '#ad946555',
-        );
+    this.visualDistance += (target - this.visualDistance) * Math.min(1, dt * 22);
+    const distance = this.visualDistance,
+      clock = state?.clock ?? time,
+      c = this.c;
+    if (state?.seed !== this.seed || !this.course.length) {
+      this.seed = state?.seed;
+      this.course = buildCourse(state?.seed ?? 8675);
+    }
+    this.roadWidth = Math.min(this.width * 0.96, this.height * 1.8);
+    this.backdrop(distance, time);
+    for (let z = VIEW; z > -12; z -= 4) {
+      const a = this.project(z, CENTER_LANE, distance),
+        b = this.project(z - 4, CENTER_LANE, distance);
+      const band = Math.floor((distance + z) / 11) % 2;
+      this.quad(a, b, -0.56, 0.56, band ? '#a89163' : '#ad9667');
+      this.quad(a, b, -0.5, 0.5, band ? '#d6bd8c' : '#d3ba88');
+      this.quad(a, b, -0.5, -0.485, '#edd5a8');
+      this.quad(a, b, 0.485, 0.5, '#edd5a8');
+      for (let lane = 1; lane < LANE_COUNT; lane++) {
+        const x = lane / LANE_COUNT - 0.5;
+        if (Math.floor((distance + z) / 8) % 3 !== 0)
+          this.quad(a, b, x - 0.0015, x + 0.0015, '#eee0b16b');
+      }
+      // Small stones and wheel tracks give the ground a sense of speed.
+      if (Math.floor((distance + z) / 4) % 3 === 0) {
+        for (let j = 0; j < 6; j++) {
+          const x = (noise(Math.floor((distance + z) / 4) * 7 + j) - 0.5) * 0.94;
+          this.rect(
+            b.x + x * b.width,
+            b.y,
+            Math.max(1, b.scale * 2.5),
+            Math.max(1, b.scale),
+            '#a88d5a66',
+          );
+        }
       }
     }
     const layers = [];
-    const first = Math.floor(distance / 18);
+    const first = Math.floor(distance / 22) - 1;
     for (let i = first; i < first + 12; i++) {
-      const z = i * 18 - distance;
-      if (z < 0 || z > VIEW) continue;
+      const z = i * 22 - distance + 10;
+      if (z < -12 || z > VIEW) continue;
       for (const side of [-1, 1]) {
-        const point = this.project(z, 1, distance);
-        const x = point.x + side * point.width * (0.68 + noise(i + side * 18) * 0.3);
+        const p = this.project(z, CENTER_LANE, distance);
+        const variant = Math.floor(noise(i * 3 + side * 47) * 8);
+        const x = p.x + side * p.width * (0.61 + noise(i + side * 25) * 0.19);
         layers.push({
           z,
           draw: () => {
             c.save();
-            c.translate(x, point.y);
-            c.scale(point.scale * 1.8, point.scale * 1.8);
-            if (distance > FINISH_DISTANCE * 0.78 && i % 3 === 0)
-              this.tent({ x: -14, y: -9, w: 28, h: 12 }, time);
-            else if (i % 3 === 0) this.bush(0, 0, 1.5);
-            else this.rock(-10, -10, 18 + noise(i) * 10, 13 + noise(i + 18) * 15);
+            c.translate(x, p.y);
+            c.scale(p.scale * 1.7, p.scale * 1.7);
+            if (variant === 0 || variant === 5) this.palm(time + i);
+            else if (variant === 1) this.tent({ x: -25, y: -11, w: 50, h: 12 }, time);
+            else if (variant === 2) this.stall(time + i);
+            else if (variant === 3) this.goat(time + i);
+            else if (variant === 4) this.rock(-11, -10, 24, 16);
+            else this.bush(0, -2, 1.5);
             c.restore();
+            if (i % 2 === 0) {
+              for (let j = 0; j < 2 + (variant % 2); j++) {
+                c.save();
+                c.translate(p.x + side * p.width * (0.56 + j * 0.065), p.y + 6 * j * p.scale);
+                c.scale(p.scale * 1.2, p.scale * 1.2);
+                this.human(
+                  time * 3 + i + j,
+                  LINEN[(Math.abs(i) + j) % LINEN.length],
+                  false,
+                  true,
+                  noise(i + j),
+                );
+                c.restore();
+              }
+            }
+            if (i % 3 === 0) {
+              c.save();
+              c.translate(p.x + side * p.width * 0.52, p.y);
+              c.scale(p.scale * 1.7, p.scale * 1.7);
+              this.flag(time + i, side);
+              c.restore();
+            }
           },
         });
       }
     }
-    if (FINISH_DISTANCE - distance < VIEW + 15) {
-      const z = FINISH_DISTANCE - distance + 10;
-      layers.push({ z, draw: () => this.drawCamp(z, distance, time) });
-    }
     for (const row of this.course) {
       const z = row.distance - distance + 10;
-      if (z < -6 || z > VIEW) continue;
+      if (z < -9 || z > VIEW) continue;
       for (const lane of row.lanes)
-        layers.push({ z, draw: () => this.drawObstacle(row.kind, z, lane, distance) });
+        layers.push({ z, draw: () => this.obstacle(row.kind, z, lane, distance, time) });
     }
+    const finishZ = FINISH_DISTANCE - distance + 10;
+    if (finishZ < VIEW)
+      layers.push({ z: finishZ, draw: () => this.finish(finishZ, distance, time) });
     const shown = state
       ? players
       : [
           {
             id: 'preview',
             name: '',
-            lane: 1,
-            color: '#80c4d0',
+            lane: CENTER_LANE,
+            color: '#65aab7',
             distance,
             jumpStarted: -100,
             stumbleUntil: 0,
@@ -185,123 +166,663 @@ export class RunWorld extends PixelWorld {
         ];
     for (const player of shown) {
       if (player.finishTime !== null && player !== focus) continue;
-      const z = (player.distance - distance) * 0.72 + 10;
-      if (z < -32 || z > VIEW) continue;
-      layers.push({ z, draw: () => this.drawRunner(player, z, distance, clock, time, selfId, dt) });
+      const z = (player.distance - distance) * 0.78 + 10;
+      if (z < -28 || z > VIEW) continue;
+      layers.push({ z, draw: () => this.runner(player, z, distance, clock, time, selfId, dt) });
     }
-    layers.sort((a, b) => b.z - a.z).forEach((layer) => layer.draw());
-    // A soft vignette keeps the trail clear against the screen edges.
-    const edge = c.createLinearGradient(0, 0, this.width, 0);
-    edge.addColorStop(0, '#273a301a');
-    edge.addColorStop(0.15, '#273a3000');
-    edge.addColorStop(0.85, '#273a3000');
-    edge.addColorStop(1, '#273a301a');
-    c.fillStyle = edge;
+    layers.sort((a, b) => b.z - a.z).forEach((item) => item.draw());
+    const shade = c.createLinearGradient(0, 0, 0, this.height);
+    shade.addColorStop(0, '#9a784600');
+    shade.addColorStop(0.7, '#765a2500');
+    shade.addColorStop(1, '#60471c17');
+    c.fillStyle = shade;
     c.fillRect(0, 0, this.width, this.height);
   }
-  drawObstacle(kind, z, lane, distance) {
+  quad(a, b, left, right, color) {
+    this.poly(
+      [
+        [a.x + a.width * left, a.y],
+        [a.x + a.width * right, a.y],
+        [b.x + b.width * right, b.y],
+        [b.x + b.width * left, b.y],
+      ],
+      color,
+    );
+  }
+  backdrop(distance, time) {
+    const c = this.c,
+      w = this.width,
+      h = this.height;
+    const sky = c.createLinearGradient(0, 0, 0, h * 0.45);
+    sky.addColorStop(0, '#8aa8b0');
+    sky.addColorStop(0.65, '#c2c8b1');
+    sky.addColorStop(1, '#ead7ae');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f6dfad';
+    c.beginPath();
+    c.arc(w * 0.79, h * 0.12, h * 0.043, 0, Math.PI * 2);
+    c.fill();
+    for (let layer = 0; layer < 3; layer++) {
+      const points = [[0, h * 0.32]];
+      for (let i = 0; i <= 16; i++) {
+        const x = (i * w) / 16,
+          drift = distance * (0.00007 + layer * 0.00004);
+        points.push([
+          x,
+          h * (0.13 + layer * 0.045 + noise(i + layer * 24) * 0.09) +
+            Math.sin(i + drift) * h * 0.017,
+        ]);
+      }
+      points.push([w, h * 0.4], [0, h * 0.4]);
+      this.poly(points, ['#99a8a0', '#8b9a8a', '#8b9174'][layer]);
+    }
+    this.rect(0, h * 0.305, w, h * 0.7, '#bca675');
+    // Distant village walls, roofs, and watchtowers.
+    for (let i = 0; i < 22; i++) {
+      const x = ((((i * w * 0.073 - distance * 0.07) % (w * 1.6)) + w * 1.6) % (w * 1.6)) - w * 0.3;
+      const y = h * 0.295,
+        bh = 7 + noise(i) * 23;
+      this.rect(x, y - bh, 14 + noise(i + 9) * 21, bh, '#b1a080');
+      this.rect(x - 2, y - bh, 18 + noise(i + 9) * 21, 3, '#cbbb96');
+      this.rect(x + 4, y - 9, 3, 9, '#8f8b70');
+    }
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? 0 : w;
+      this.poly(
+        [
+          [edge, h * 0.25],
+          [edge + side * -w * 0.08, h * 0.31],
+          [edge + side * -w * 0.17, h * 0.55],
+          [edge + side * -w * 0.32, h],
+          [edge, h],
+        ],
+        '#a98d63',
+      );
+      this.poly(
+        [
+          [edge, h * 0.25],
+          [edge + side * -w * 0.08, h * 0.31],
+          [edge + side * -w * 0.12, h * 0.55],
+          [edge + side * -w * 0.04, h * 0.45],
+        ],
+        '#c0a77c',
+      );
+      this.poly(
+        [
+          [edge + side * -w * 0.1, h * 0.4],
+          [edge + side * -w * 0.16, h * 0.55],
+          [edge + side * -w * 0.23, h * 0.86],
+          [edge + side * -w * 0.12, h * 0.72],
+        ],
+        '#9e825a',
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = ((time * 3 + i * w * 0.29) % (w + 100)) - 50,
+        y = h * (0.07 + noise(i) * 0.09);
+      this.path(
+        [
+          [x - 5, y + 2],
+          [x, y],
+          [x + 5, y + 2],
+        ],
+        1,
+        '#6d827c88',
+      );
+    }
+  }
+  flag(t, side) {
+    this.path(
+      [
+        [0, 0],
+        [0, -54],
+      ],
+      2,
+      '#786142',
+    );
+    const sway = Math.sin(t * 3) * 3;
+    this.poly(
+      [
+        [0, -53],
+        [side * 19, -49 + sway],
+        [side * 19, -35 + sway],
+        [0, -39],
+      ],
+      '#a85b43',
+    );
+    this.path(
+      [
+        [0, -51],
+        [side * 19, -47 + sway],
+      ],
+      1,
+      '#e3ad79',
+    );
+  }
+  palm(t) {
+    this.path(
+      [
+        [0, 0],
+        [-3, -28],
+        [0, -67],
+      ],
+      5,
+      '#8e7047',
+    );
+    this.path(
+      [
+        [-1, -3],
+        [-5, -29],
+        [-2, -65],
+      ],
+      2,
+      '#b69b65',
+    );
+    for (let i = 0; i < 7; i++) {
+      const angle = -Math.PI + (i * Math.PI) / 6,
+        dx = Math.cos(angle) * 34,
+        dy = Math.sin(angle) * 17;
+      const sway = Math.sin(t * 1.4 + i) * 2;
+      this.poly(
+        [
+          [0, -65],
+          [dx * 0.55, -76 + dy * 0.2 + sway],
+          [dx, -62 + dy + sway],
+          [dx * 0.6, -66 + dy * 0.4],
+        ],
+        i % 2 ? '#657a4a' : '#7c8e52',
+      );
+    }
+    this.rect(-4, -64, 8, 7, '#b19859');
+  }
+  stall(t) {
+    this.tent({ x: -30, y: -12, w: 60, h: 14 }, t);
+    this.rect(-23, -4, 46, 10, '#816445');
+    for (let i = 0; i < 5; i++) this.jar(-17 + i * 8, -5, 0.5);
+    this.flag(t, 1);
+  }
+  goat(t) {
+    this.shadow(0, 0, 29, 7);
+    for (const x of [-10, 8])
+      this.path(
+        [
+          [x, -9],
+          [x + Math.sin(t * 2 + x) * 2, 0],
+        ],
+        2,
+        '#5a5441',
+      );
+    this.poly(
+      [
+        [-15, -14],
+        [-9, -23],
+        [11, -20],
+        [15, -10],
+        [-10, -8],
+      ],
+      '#ddd4b4',
+    );
+    this.path(
+      [
+        [11, -17],
+        [17, -26],
+        [23, -25],
+      ],
+      6,
+      '#d4c9a5',
+    );
+    this.path(
+      [
+        [18, -28],
+        [16, -33],
+        [20, -32],
+      ],
+      2,
+      '#756b50',
+    );
+    this.rect(23, -27, 2, 2, '#403f33');
+    this.path(
+      [
+        [-13, -18],
+        [-19, -24],
+      ],
+      2,
+      '#bcb599',
+    );
+  }
+  jar(x, y, s = 1) {
+    this.c.save();
+    this.c.translate(x, y);
+    this.c.scale(s, s);
+    this.poly(
+      [
+        [-5, -22],
+        [5, -22],
+        [4, -17],
+        [10, -11],
+        [8, -2],
+        [3, 1],
+        [-7, -2],
+        [-10, -11],
+        [-4, -17],
+      ],
+      '#b5784e',
+    );
+    this.poly(
+      [
+        [-5, -22],
+        [-2, -22],
+        [-2, -16],
+        [-6, -9],
+        [-4, -2],
+        [-7, -3],
+        [-10, -11],
+      ],
+      '#d4a16c',
+    );
+    this.path(
+      [
+        [-5, -22],
+        [5, -22],
+      ],
+      3,
+      '#e1b77e',
+    );
+    this.rect(-6, -9, 13, 2, '#8b593d');
+    this.c.restore();
+  }
+  obstacle(kind, z, lane, distance, time) {
     const c = this.c,
       p = this.project(z, lane, distance),
-      w = (p.width / 3) * 0.76;
-    if (kind === 'gap') {
+      w = (p.width / LANE_COUNT) * 0.73;
+    if (kind === 'gap' || kind === 'puddle') {
       this.poly(
         [
           [p.x - w * 0.5, p.y - 4 * p.scale],
           [p.x + w * 0.5, p.y - 4 * p.scale],
-          [p.x + w * 0.57, p.y + 12 * p.scale],
-          [p.x - w * 0.57, p.y + 12 * p.scale],
+          [p.x + w * 0.58, p.y + 11 * p.scale],
+          [p.x - w * 0.58, p.y + 11 * p.scale],
         ],
-        '#68583c',
+        kind === 'gap' ? '#937649' : '#927a51',
       );
       this.poly(
         [
-          [p.x - w * 0.44, p.y - 2 * p.scale],
-          [p.x + w * 0.44, p.y - 2 * p.scale],
+          [p.x - w * 0.42, p.y - 1 * p.scale],
+          [p.x + w * 0.42, p.y - 1 * p.scale],
           [p.x + w * 0.48, p.y + 8 * p.scale],
           [p.x - w * 0.48, p.y + 8 * p.scale],
         ],
-        '#343e32',
+        kind === 'gap' ? '#3f483b' : '#7c9e9d',
       );
+      if (kind === 'puddle')
+        this.path(
+          [
+            [p.x - w * 0.2, p.y + 3 * p.scale],
+            [p.x + w * 0.3, p.y + 3 * p.scale],
+          ],
+          p.scale,
+          '#c9dad0',
+        );
       return;
     }
     c.save();
     c.translate(p.x, p.y);
-    const scale = p.scale * 2.15;
-    c.scale(scale, scale);
+    const s = p.scale * 1.6;
+    c.scale(s, s);
+    const length = w / s;
+    this.shadow(0, 2, length + 6, 7);
     if (kind === 'log') {
-      const length = w / scale;
-      this.shadow(0, 2, length + 9, 6);
-      this.rect(-length / 2, -9, length, 11, '#785a3b');
-      this.rect(-length / 2, -9, length, 3, '#b38950');
-      this.rect(-length / 2 + 3, -4, length - 6, 2, '#937043');
-      this.rect(-length / 2, -8, 4, 10, '#d2b37a');
-      this.rect(length / 2 - 4, -8, 4, 10, '#a98d5e');
+      this.rect(-length / 2, -12, length, 12, '#795437');
+      this.rect(-length / 2, -12, length, 4, '#b68850');
+      this.rect(-length / 2 + 4, -5, length - 8, 2, '#a06b3d');
+      for (const x of [-length / 2, length / 2 - 5]) {
+        this.rect(x, -11, 5, 11, '#d5b07a');
+        this.rect(x + 2, -7, 2, 5, '#946c3e');
+      }
+      this.path(
+        [
+          [-7, -11],
+          [-12, -20],
+          [-8, -22],
+        ],
+        3,
+        '#89613d',
+      );
+    } else if (kind === 'jars') {
+      this.jar(-length * 0.24, 0, 1);
+      this.jar(length * 0.2, -2, 0.8);
+      this.poly(
+        [
+          [-3, 1],
+          [3, -5],
+          [9, 1],
+        ],
+        '#d4a16c',
+      );
+    } else if (kind === 'barrier') {
+      for (const x of [-length * 0.43, length * 0.43])
+        this.path(
+          [
+            [x, 1],
+            [x, -25],
+          ],
+          3,
+          '#7d6040',
+        );
+      this.rect(-length / 2, -22, length, 8, '#b28c57');
+      for (let x = -length / 2 + 3; x < length / 2 - 6; x += 12)
+        this.poly(
+          [
+            [x, -22],
+            [x + 6, -22],
+            [x + 1, -14],
+            [x - 5, -14],
+          ],
+          '#e7c997',
+        );
+    } else if (kind === 'cart') {
+      for (const x of [-length * 0.35, length * 0.35]) {
+        c.strokeStyle = '#5c4c35';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.ellipse(x, -8, 8, 11, 0, 0, Math.PI * 2);
+        c.stroke();
+        this.path(
+          [
+            [x - 6, -8],
+            [x + 6, -8],
+          ],
+          2,
+          '#b09b6b',
+        );
+      }
+      this.rect(-length / 2, -32, length, 22, '#987144');
+      this.rect(-length / 2, -32, length, 4, '#d1ab70');
+      for (let y = -26; y < -12; y += 6) this.rect(-length / 2, y, length, 1, '#634d35');
+      this.jar(-6, -32, 0.8);
+      this.rect(4, -42, 12, 10, '#c8b58b');
+      this.path(
+        [
+          [-length * 0.35, -11],
+          [-length * 0.55, 13],
+        ],
+        3,
+        '#8e6e44',
+      );
     } else {
-      this.rock((-w / scale) * 0.3, -10, (w / scale) * 0.56, 15);
-      this.rock((w / scale) * 0.15, -7, (w / scale) * 0.22, 10);
+      this.rock(-length * 0.36, -12, length * 0.55, 17);
+      this.rock(length * 0.15, -7, length * 0.25, 11);
     }
     c.restore();
   }
-  drawRunner(player, z, distance, clock, time, selfId, dt) {
+  human(phase, color, running = true, cheer = false, variant = 0) {
     const c = this.c;
+    const stride = running ? Math.sin(phase) : 0,
+      bob = running ? Math.abs(Math.sin(phase)) * 1.8 : Math.sin(phase) * 0.5;
+    const skin = variant > 0.5 ? '#b8885c' : '#c69b6c';
+    const limb = (points, width, col) => this.path(points, width, col);
+    c.save();
+    c.translate(0, -bob);
+    // Bent legs and counter-swinging arms form a full running cycle.
+    for (const side of [-1, 1]) {
+      const swing = stride * side;
+      const kneeX = side * 4 + swing * 2.8,
+        kneeY = -11 - Math.max(0, -swing) * 4;
+      const footX = side * 4 - swing * 3.5,
+        footY = running ? -Math.max(0, swing) * 9 : 0;
+      limb(
+        [
+          [side * 3, -20],
+          [kneeX, kneeY],
+          [footX, footY],
+        ],
+        4.5,
+        '#786a50',
+      );
+      limb(
+        [
+          [kneeX, kneeY],
+          [footX, footY],
+        ],
+        3.5,
+        skin,
+      );
+      limb(
+        [
+          [footX - 2, footY],
+          [footX + 3, footY],
+        ],
+        3,
+        '#594c39',
+      );
+    }
+    this.poly(
+      [
+        [-8, -34],
+        [7, -34],
+        [10, -19],
+        [5, -16],
+        [-8, -18],
+      ],
+      '#d7c69b',
+    );
+    this.poly(
+      [
+        [-8, -34],
+        [-3, -32],
+        [-2, -18],
+        [-8, -18],
+      ],
+      '#b0a17d',
+    );
+    this.path(
+      [
+        [-3, -31],
+        [-1, -19],
+      ],
+      1,
+      '#f2e2bb',
+    );
+    for (const side of [-1, 1]) {
+      const swing = -stride * side;
+      const elbowY = cheer ? -42 - Math.sin(phase + side) * 4 : -25 + swing * 5;
+      const handY = cheer ? -51 - Math.sin(phase + side) * 4 : -25 - swing * 7;
+      limb(
+        [
+          [side * 7, -32],
+          [side * 11, elbowY],
+          [side * 8, handY],
+        ],
+        4,
+        skin,
+      );
+      limb(
+        [
+          [side * 7, -32],
+          [side * 9, -29],
+        ],
+        5,
+        '#d7c69b',
+      );
+    }
+    this.poly(
+      [
+        [-7, -33],
+        [7, -33],
+        [7, -29],
+        [-6, -29],
+      ],
+      color,
+    );
+    this.poly(
+      [
+        [3, -30],
+        [6, -30],
+        [8 + Math.sin(phase) * 2, -18],
+        [4, -20],
+      ],
+      color,
+    );
+    this.rect(-4, -44, 9, 11, skin);
+    this.poly(
+      [
+        [-5, -45],
+        [4, -46],
+        [6, -42],
+        [4, -38],
+        [-5, -39],
+      ],
+      '#554b39',
+    );
+    this.path(
+      [
+        [-5, -43],
+        [5, -43],
+      ],
+      2,
+      '#d9c69c',
+    );
+    this.path(
+      [
+        [4, -43],
+        [8 + Math.sin(phase) * 2, -38],
+      ],
+      2,
+      '#d9c69c',
+    );
+    c.restore();
+  }
+  runner(player, z, distance, clock, time, selfId, dt) {
     let lane = this.positions.get(player.id) ?? player.lane;
-    lane += (player.lane - lane) * Math.min(1, dt * 24);
+    lane += (player.lane - lane) * Math.min(1, dt * 25);
     this.positions.set(player.id, lane);
-    const p = this.project(z, lane, distance);
-    p.x += ((Array.from(this.positions.keys()).indexOf(player.id) % 4) - 1.5) * 22 * p.scale;
-    const isSelf = player.id === selfId;
-    const scale = p.scale * (isSelf ? 2.2 : 2.05);
-    const height = jumpHeight(player, clock) * 44 * scale;
+    const p = this.project(z, lane, distance),
+      c = this.c,
+      isSelf = player.id === selfId;
+    // A small offset separates runners sharing a lane without changing collision positions.
+    const slot = Array.from(this.positions.keys()).indexOf(player.id) % 3;
+    p.x += (slot - 1) * (this.width < this.height ? 17 : 28) * p.scale;
+    const s = p.scale * (this.width < this.height ? 1.4 : 1.75);
+    const jump = jumpHeight(player, clock) * 38 * s;
     c.save();
     c.globalAlpha = player.connected === false ? 0.45 : 1;
-    this.shadow(p.x, p.y + 2, 21 * scale, 6 * scale);
-    c.translate(p.x, p.y - height);
-    c.scale(scale, scale);
-    this.person(0, 0, 3, height > 1 ? 0 : time * (player.speed || 0) * 0.42, '#ddd0a4', '#b58d61');
-    this.rect(-6, -18, 12, 4, player.color);
-    this.rect(3, -18, 3, 10, player.color);
-    if (player.stumbleUntil > clock) {
-      for (let i = 0; i < 3; i++)
-        this.rect(-9 + i * 7, -39 + Math.sin(time * 9 + i) * 2, 3, 2, '#ffe39a');
+    c.fillStyle = '#584c3433';
+    c.beginPath();
+    c.ellipse(p.x, p.y + 2, 12 * s, 4 * s, 0, 0, Math.PI * 2);
+    c.fill();
+    if (!this.reduced && !jump && player.speed > 0) {
+      for (let i = 0; i < 5; i++) {
+        const age = (time * 3 + i * 0.21) % 1;
+        c.fillStyle =
+          '#ead4a3' +
+          Math.round((1 - age) * 100)
+            .toString(16)
+            .padStart(2, '0');
+        c.beginPath();
+        c.ellipse(
+          p.x + (noise(i) * 2 - 1) * 12 * s,
+          p.y + age * 12 * s,
+          2 * s + age * 3 * s,
+          s + age * 2 * s,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        c.fill();
+      }
     }
+    c.translate(p.x, p.y - jump);
+    c.rotate((player.targetLane - player.lane) * 0.08);
+    c.scale(s, s);
+    const phase = this.reduced ? 0 : time * (player.speed > 10 ? 12 : 7);
+    this.human(
+      jump ? Math.PI * 0.6 : phase,
+      player.color,
+      player.speed > 0,
+      false,
+      noise(player.name?.length || 4),
+    );
+    if (player.stumbleUntil > clock)
+      for (let i = 0; i < 3; i++)
+        this.rect(-9 + i * 8, -53 + Math.sin(time * 9 + i) * 2, 3, 2, '#ffe39a');
     if (isSelf)
       this.poly(
         [
-          [-4, -43],
-          [4, -43],
-          [0, -38],
+          [-4, -58],
+          [4, -58],
+          [0, -53],
         ],
-        '#fff0b3',
+        '#fff4c4',
       );
     c.restore();
     if (player.name) {
-      c.font = (isSelf ? 'bold ' : '') + Math.max(9, Math.round(10 * p.scale + 2)) + 'px monospace';
+      c.font =
+        (isSelf ? 'bold ' : '') + Math.max(11, Math.round(12 * p.scale + 2)) + 'px monospace';
       c.textAlign = 'center';
-      c.fillStyle = '#26382d';
-      c.fillText(player.name, p.x + 1, p.y - height - 48 * scale + 1);
-      c.fillStyle = isSelf ? '#fff0be' : player.color;
-      c.fillText(player.name, p.x, p.y - height - 48 * scale);
+      const labelY = p.y - jump - (63 + slot * 12) * s;
+      c.lineWidth = 3;
+      c.strokeStyle = '#34413999';
+      c.strokeText(player.name, p.x, labelY);
+      c.fillStyle = isSelf ? '#fff0be' : '#f3e6c8';
+      c.fillText(player.name, p.x, labelY);
     }
   }
-  drawCamp(z, distance, time) {
+  finish(z, distance, time) {
     const c = this.c,
-      p = this.project(z, 1, distance);
-    c.save();
-    c.translate(p.x, p.y);
-    c.scale(p.scale * 2, p.scale * 2);
-    this.rect(-86, -70, 5, 75, '#7d6541');
-    this.rect(81, -70, 5, 75, '#7d6541');
-    this.rect(-90, -75, 180, 9, '#d8bd78');
-    this.rect(-85, -67, 170, 3, '#ad8d50');
-    for (let i = 0; i < 12; i++) this.rect(-83 + i * 14, -3, 7, 5, i % 2 ? '#ead39c' : '#746547');
-    this.tent({ x: -143, y: -5, w: 48, h: 20 }, time);
-    this.tent({ x: 96, y: -5, w: 48, h: 20 }, time);
-    this.ark(0, -9, 0, 1.2);
-    this.person(-45, 7, 0, 0, '#e6d8b4', '#b38b5e', true);
-    c.font = '10px monospace';
+      p = this.project(z, CENTER_LANE, distance);
+    if (z < -20) return;
+    const q = this.project(z + 5, CENTER_LANE, distance);
+    for (let row = 0; row < 2; row++) {
+      const a = this.project(z + row * 3, CENTER_LANE, distance),
+        b = this.project(z + (row + 1) * 3, CENTER_LANE, distance);
+      for (let j = 0; j < 20; j++)
+        this.quad(a, b, -0.5 + j / 20, -0.5 + (j + 1) / 20, (row + j) % 2 ? '#374137' : '#f4e7bf');
+    }
+    for (const side of [-1, 1]) {
+      const x = p.x + side * p.width * 0.51;
+      this.path(
+        [
+          [x, p.y],
+          [x, p.y - 105 * p.scale],
+        ],
+        5 * p.scale,
+        '#80623f',
+      );
+      c.save();
+      c.translate(x, p.y);
+      c.scale(p.scale * 1.7, p.scale * 1.7);
+      this.flag(time, side);
+      c.restore();
+      for (let j = 0; j < 5; j++) {
+        c.save();
+        c.translate(p.x + side * p.width * (0.57 + j * 0.045), q.y + j * 3 * p.scale);
+        c.scale(p.scale * 1.3, p.scale * 1.3);
+        this.human(time * 4 + j, LINEN[j], false, true, j / 5);
+        c.restore();
+      }
+    }
+    const top = p.y - 102 * p.scale;
+    this.poly(
+      [
+        [p.x - p.width * 0.52, top],
+        [p.x + p.width * 0.52, top],
+        [p.x + p.width * 0.52, top + 24 * p.scale],
+        [p.x - p.width * 0.52, top + 24 * p.scale],
+      ],
+      '#7f4635',
+    );
+    c.font = 'bold ' + Math.max(4, Math.round(16 * p.scale)) + 'px monospace';
     c.textAlign = 'center';
-    c.fillStyle = '#f1d895';
-    c.fillText('CAMP', 0, -83);
-    c.restore();
+    c.fillStyle = '#f7e4b4';
+    c.fillText('F I N I S H', p.x, top + 17 * p.scale);
+    for (let j = 0; j < 5; j++) {
+      const t = this.project(z + 30 + j * 12, CENTER_LANE, distance);
+      c.save();
+      c.translate(t.x + (j % 2 ? 1 : -1) * t.width * 0.7, t.y);
+      c.scale(t.scale * 1.8, t.scale * 1.8);
+      this.tent({ x: -25, y: -8, w: 50, h: 15 }, time);
+      c.restore();
+    }
   }
 }

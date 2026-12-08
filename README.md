@@ -2,15 +2,15 @@
 
 One trail. Eight friends. Get back to camp first.
 
-An arcade runner through the hills of Hormah: dodge rocks, jump fallen logs, and race your friends to Moses and the Ark. You keep running automatically. A stumble slows you down, then you're back in it.
+An arcade runner through the hills of Hormah: dodge carts, jump logs and broken pottery, and race your friends to Moses and the Ark. You keep running automatically. A stumble slows you down, then you're back in it.
 
 **[Play The Arkkeepers](https://zeidal-ruzouq.github.io/ARKKeepers/)**
 
 ## Get racing
 
-Host a race, add a clue for the Ark hidden in your classroom, and send your friends the room code. Two to eight players join on their own devices. A race takes about three minutes.
+Host a race and send your friends the room code. Two to eight players join on their own devices. A race takes about three minutes.
 
-Swipe sideways to change lanes and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Everyone gets the same trail. First place gets the clue; a tie shares it. Everyone can explore the 3D Ark at the end.
+Swipe sideways to change lanes and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Everyone gets the same five-lane trail, with spectators, palms, and a finish line. First back to camp wins. Everyone can explore the 3D Ark at the end.
 
 Keep the host page open. PeerJS connects the browsers over WebRTC. Room codes need internet, and some school networks may block connections.
 

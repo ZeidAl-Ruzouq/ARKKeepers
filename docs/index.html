@@ -16,7 +16,7 @@
       <canvas
         id="world"
         tabindex="0"
-        aria-label="Race trail. Run automatically. Left and right change lanes. Space or up jumps. On phones, swipe sideways and tap to jump."
+        aria-label="Race trail. Run automatically. Five lanes. Left and right change lanes. Space or up jumps. On phones, swipe sideways and tap to jump."
       ></canvas>
       <section id="home" class="screen home">
         <div class="home-content">
@@ -59,13 +59,7 @@
           </button>
           <ul id="runnerList" class="runner-list" aria-label="Runners"></ul>
           <div id="hostOptions" hidden>
-            <label for="clue">Classroom clue <span>(optional)</span></label
-            ><input
-              id="clue"
-              maxlength="160"
-              placeholder="Where did you hide the Ark?"
-              autocomplete="off"
-            /><button id="startMatch" class="primary">Start race</button>
+            <button id="startMatch" class="primary">Start race</button>
           </div>
           <p id="lobbyStatus" class="status" role="status" aria-live="polite"></p>
           <p id="hostHint" class="secondary" hidden>Keep this page open while everyone races.</p>
@@ -123,7 +117,7 @@
           <span id="resultLabel" class="eyebrow">BACK AT CAMP</span>
           <h2 id="resultTitle"></h2>
           <p id="personalResult"></p>
-          <p id="clueText"></p>
+          <p id="arrivalText"></p>
         </div>
         <ol id="standings" class="standings" aria-label="Race results"></ol>
         <div class="result-buttons">
@@ -142,12 +136,10 @@
       <dialog id="help">
         <button id="closeHelp" class="close" aria-label="Close help">×</button>
         <h2>Race to Camp</h2>
-        <p>You run automatically.</p>
+        <p>You run automatically. Jump low obstacles. Dodge the carts.</p>
         <p><b>Swipe left / right</b> to change lanes. <b>Tap</b> to jump.</p>
         <p>On a keyboard, use <b>← / →</b> and <b>Space / ↑</b>.</p>
-        <p class="secondary">
-          Two to eight friends. Same trail. First place gets the classroom clue.
-        </p>
+        <p class="secondary">Two to eight friends. Five lanes. First back to camp wins.</p>
         <p class="source-note">
           Inspired by Numbers 14:40–45. The Ark stayed in camp. The race and obstacles are imagined.
         </p>

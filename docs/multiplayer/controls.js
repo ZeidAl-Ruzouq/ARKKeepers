@@ -1,12 +1,13 @@
+import { CENTER_LANE, LANE_COUNT } from './match.js';
 export class RunnerControls {
   constructor(canvas, { onLane, onJump }) {
     this.enabled = false;
-    this.lane = 1;
+    this.lane = CENTER_LANE;
     this.jumpNumber = 0;
     this.onLane = onLane;
     this.onJump = onJump;
     window.addEventListener('keydown', (event) => {
-      if (!this.enabled || event.target.closest('input, textarea, dialog, button')) return;
+      if (!this.enabled || event.target.closest('input, textarea, dialog')) return;
       const key = event.key.toLowerCase();
       if (['a', 'd', 'w', 'arrowleft', 'arrowright', 'arrowup', ' ', 'e'].includes(key))
         event.preventDefault();
@@ -40,7 +41,7 @@ export class RunnerControls {
   }
   move(direction) {
     if (!this.enabled) return;
-    this.lane = Math.max(0, Math.min(2, this.lane + direction));
+    this.lane = Math.max(0, Math.min(LANE_COUNT - 1, this.lane + direction));
     this.onLane(this.lane);
   }
   jump() {
@@ -48,7 +49,7 @@ export class RunnerControls {
     this.jumpNumber = Math.max(this.jumpNumber + 1, Date.now());
     this.onJump(this.jumpNumber);
   }
-  reset(lane = 1) {
+  reset(lane = CENTER_LANE) {
     this.lane = Math.round(lane);
     this.jumpNumber = 0;
   }

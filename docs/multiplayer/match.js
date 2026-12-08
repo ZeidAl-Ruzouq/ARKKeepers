@@ -1,8 +1,10 @@
 export const INTRO_SECONDS = 8;
-export const ROUND_SECONDS = 210;
+export const ROUND_SECONDS = 240;
 export const FINISH_DISTANCE = 4000;
 export const RUN_SPEED = 24;
 export const MAX_PLAYERS = 8;
+export const LANE_COUNT = 5;
+export const CENTER_LANE = 2;
 export const SASHES = [
   '#80c4d0',
   '#e5aa78',
@@ -25,20 +27,36 @@ function randomGenerator(seed) {
 export function buildCourse(seed) {
   const random = randomGenerator(seed);
   const rows = [];
-  for (let distance = 150; distance < FINISH_DISTANCE - 90; distance += 48) {
-    const safe = Math.floor(random() * 3);
-    const secondBlocked = random() > 0.42;
-    const blocked = [0, 1, 2].filter((lane) => lane !== safe);
+  let safe = CENTER_LANE;
+  for (
+    let distance = 100;
+    distance < FINISH_DISTANCE - 100;
+    distance += 32 + Math.floor(random() * 9)
+  ) {
+    safe = Math.max(0, Math.min(LANE_COUNT - 1, safe + Math.floor(random() * 3) - 1));
+    const blocked = Array.from({ length: LANE_COUNT }, (_, lane) => lane).filter(
+      (lane) => lane !== safe,
+    );
+    const count = 2 + Math.floor(random() * 2);
+    for (let i = blocked.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [blocked[i], blocked[j]] = [blocked[j], blocked[i]];
+    }
+    const kind = ['log', 'stones', 'gap', 'jars', 'cart', 'barrier', 'puddle'][
+      Math.floor(random() * 7)
+    ];
     rows.push({
       distance,
-      lanes: secondBlocked ? blocked : [blocked[Math.floor(random() * 2)]],
-      kind: ['log', 'stones', 'gap'][Math.floor(random() * 3)],
+      lanes: blocked.slice(0, count),
+      safeLane: safe,
+      kind,
+      jumpable: kind !== 'cart',
     });
   }
   return rows;
 }
 
-export function createMatch(clue = '', seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+export function createMatch(seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
   return {
     phase: 'lobby',
     clock: 0,
@@ -47,7 +65,6 @@ export function createMatch(clue = '', seed = crypto.getRandomValues(new Uint32A
     seed,
     course: buildCourse(seed),
     players: [],
-    clue: String(clue).trim().slice(0, 160),
     firstFinishAt: null,
     winners: [],
     events: [],
@@ -63,8 +80,8 @@ function event(match, type, player) {
 function resetRunner(player) {
   Object.assign(player, {
     distance: 0,
-    lane: 1,
-    targetLane: 1,
+    lane: CENTER_LANE,
+    targetLane: CENTER_LANE,
     jumpStarted: -100,
     jumpNumber: 0,
     readyAt: 0,
@@ -148,7 +165,7 @@ export function acceptInput(match, id, input) {
     typeof input !== 'object'
   )
     return;
-  if (Number.isInteger(input.lane) && input.lane >= 0 && input.lane <= 2)
+  if (Number.isInteger(input.lane) && input.lane >= 0 && input.lane < LANE_COUNT)
     player.targetLane = input.lane;
   if (Number.isSafeInteger(input.jump) && input.jump > player.jumpNumber) {
     player.jumpNumber = input.jump;
@@ -172,7 +189,7 @@ export function rankPlayers(players) {
 function advanceRunner(match, player, dt, now) {
   if (player.finishTime !== null) return;
   const direction = Math.sign(player.targetLane - player.lane);
-  player.lane += direction * Math.min(Math.abs(player.targetLane - player.lane), dt * 5.5);
+  player.lane += direction * Math.min(Math.abs(player.targetLane - player.lane), dt * 7.5);
   const speed = RUN_SPEED * (now < player.stumbleUntil ? 0.32 : 1);
   player.speed = speed;
   const before = player.distance;
@@ -180,7 +197,11 @@ function advanceRunner(match, player, dt, now) {
   while (match.course[player.nextObstacle]?.distance <= player.distance) {
     const row = match.course[player.nextObstacle++];
     const blocked = row.lanes.some((lane) => Math.abs(player.lane - lane) < 0.43);
-    if (blocked && jumpHeight(player, now) < 0.27 && now >= player.stumbleUntil) {
+    if (
+      blocked &&
+      (row.jumpable === false || jumpHeight(player, now) < 0.27) &&
+      now >= player.stumbleUntil
+    ) {
       player.hits++;
       player.stumbleUntil = now + 0.95;
       event(match, 'hit', player);
@@ -221,7 +242,7 @@ export function stepMatch(match, elapsed) {
   }
   if (match.phase !== 'playing') return;
   const end = Math.min(match.clock, match.phaseAt + ROUND_SECONDS);
-  for (let cursor = Math.max(before, match.phaseAt); cursor < end;) {
+  for (let cursor = Math.max(before, match.phaseAt); cursor < end; ) {
     const dt = Math.min(0.05, end - cursor);
     cursor += dt;
     for (const player of match.players) advanceRunner(match, player, dt, cursor);
@@ -245,7 +266,6 @@ export function snapshot(match, recipient) {
     seed: match.seed,
     firstFinishAt: match.firstFinishAt,
     winners: [...match.winners],
-    clue: match.phase === 'finished' && match.winners.includes(recipient) ? match.clue : '',
     players: match.players.map(({ jumpNumber, nextObstacle, ...player }) => ({ ...player })),
     events: match.events,
   };

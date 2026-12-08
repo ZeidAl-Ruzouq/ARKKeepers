@@ -106,7 +106,7 @@ async function connect(host) {
   });
   session = room;
   try {
-    if (host) await room.create(name, '');
+    if (host) await room.create(name);
     else await room.join(name, $('#roomInput').value);
     if (session !== room) return;
     setBusy(false);
@@ -114,7 +114,6 @@ async function connect(host) {
     $('#hostOptions').hidden = !host;
     $('#hostHint').hidden = !host;
     if (phase === 'lobby') {
-      $('#clue').value = host ? room.match.clue : '';
       $('#copyCode').focus({ preventScroll: true });
       renderLobby();
     }
@@ -156,20 +155,19 @@ function receiveState(next) {
     displayStage();
     if (phase === 'intro') {
       const self = state.players.find((p) => p.id === session.id);
-      controls.reset(self?.targetLane ?? 1);
+      controls.reset(self?.targetLane ?? 2);
       session.input({ lane: controls.lane, jump: 0 });
       $('#worldDescription').textContent =
         'The advance failed. Moses and the Ark stayed in camp. Race back to camp.';
     }
     if (phase === 'playing') {
-      controls.reset(state.players.find((p) => p.id === session.id)?.targetLane ?? 1);
+      controls.reset(state.players.find((p) => p.id === session.id)?.targetLane ?? 2);
       sound.horn();
       canvas.focus({ preventScroll: true });
     }
     if (phase === 'finished') prepareEnding();
     if (phase === 'lobby') {
       rosterKey = '';
-      $('#clue').value = session.host ? session.match.clue : '';
       $('#worldDescription').textContent = '';
     }
   }
@@ -200,9 +198,7 @@ function prepareEnding() {
     (self?.finishTime !== null
       ? ' · ' + finishLabel(self.finishTime)
       : ' · ' + Math.round((self.distance / FINISH_DISTANCE) * 100) + '% of the trail');
-  $('#clueText').textContent = won
-    ? state.clue || 'Find the Ark with your host.'
-    : 'The winner has the classroom clue.';
+  $('#arrivalText').textContent = 'Moses and the Ark stayed here in camp.';
   $('#standings').replaceChildren();
   for (const player of rankings) {
     const item = document.createElement('li');
@@ -235,7 +231,7 @@ function prepareEnding() {
     '. ' +
     $('#personalResult').textContent +
     '. ' +
-    $('#clueText').textContent;
+    $('#arrivalText').textContent;
   $('#ark3d').focus({ preventScroll: true });
 }
 
@@ -255,7 +251,6 @@ $('#roomInput').addEventListener('input', () => {
 });
 $('#startMatch').onclick = () => {
   if (session?.host) {
-    session.match.clue = $('#clue').value.trim().slice(0, 160);
     session.start();
   }
 };
@@ -376,4 +371,3 @@ function frame(now) {
 }
 displayStage();
 requestAnimationFrame(frame);
-

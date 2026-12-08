@@ -1,4 +1,5 @@
 import {
+  CENTER_LANE,
   createMatch,
   addPlayer,
   disconnectPlayer,
@@ -9,7 +10,7 @@ import {
   snapshot,
 } from './match.js';
 
-const PREFIX = 'arkkeepers-run-2-';
+const PREFIX = 'arkkeepers-run-3-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function roomCode() {
@@ -43,16 +44,16 @@ export class RoomSession {
     this.id = playerId();
     this.host = false;
     this.closed = false;
-    this.pendingInput = { lane: 1, jump: 0 };
+    this.pendingInput = { lane: CENTER_LANE, jump: 0 };
     this.lastStateAt = 0;
     this.lastTick = 0;
     this.packetTimes = new Map();
   }
 
-  async create(name, clue) {
+  async create(name) {
     this.host = true;
     this.name = name;
-    this.match = createMatch(clue);
+    this.match = createMatch();
     addPlayer(this.match, this.id, name);
     for (let attempt = 0; attempt < 3; attempt++) {
       this.code = roomCode();
@@ -80,7 +81,7 @@ export class RoomSession {
       const connection = this.peer.connect(PREFIX + this.code, {
         reliable: true,
         serialization: 'json',
-        metadata: { version: 2, id: this.id, name: String(name).slice(0, 18) },
+        metadata: { version: 3, id: this.id, name: String(name).slice(0, 18) },
       });
       this.connection = connection;
       const timeout = setTimeout(
@@ -158,7 +159,7 @@ export class RoomSession {
       const meta = connection.metadata;
       let rejection = '';
       if (
-        meta?.version !== 2 ||
+        meta?.version !== 3 ||
         typeof meta.id !== 'string' ||
         meta.id.length > 80 ||
         meta.id === this.id

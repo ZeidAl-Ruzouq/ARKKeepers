@@ -92,7 +92,7 @@ button.cooldown {
   touch-action: none;
 }
 #world {
-  image-rendering: pixelated;
+  image-rendering: auto;
   outline: none;
 }
 .screen {
@@ -211,15 +211,6 @@ h2 {
   width: 7px;
   height: 16px;
   display: inline-block;
-}
-#hostOptions label {
-  display: block;
-  text-align: left;
-  font-size: 12px;
-  margin-bottom: 8px;
-}
-#hostOptions label span {
-  color: #b5b69c;
 }
 #startMatch {
   width: 100%;
@@ -376,7 +367,7 @@ h2 {
   line-height: 1.7;
   margin: 5px 0;
 }
-#clueText {
+#arrivalText {
   color: #edcf91;
   max-width: 390px;
 }

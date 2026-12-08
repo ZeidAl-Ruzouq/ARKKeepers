@@ -64,7 +64,7 @@ class TestPeer extends EventEmitter {
   }
 }
 
-test('separate clients join a host, synchronize the race and input, and receive private results', async () => {
+test('separate clients join a host, synchronize the race and input, and receive matching results', async () => {
   let hostState;
   let guestState;
   let hostLeft;
@@ -87,12 +87,12 @@ test('separate clients join a host, synchronize the race and input, and receive 
     },
   });
   try {
-    await host.create('Miriam', 'Under the table');
+    await host.create('Miriam');
     await guest.join('Caleb', host.code);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(hostState.players.length, 2);
     assert.equal(guestState.players.length, 2);
-    assert.equal(guestState.clue, '');
+    assert.equal('clue' in guestState, false);
     assert.equal(host.start(), true);
     host.match.phase = 'playing';
     host.match.phaseAt = host.match.clock;
@@ -103,8 +103,8 @@ test('separate clients join a host, synchronize the race and input, and receive 
     host.match.winners = [guest.id];
     host.publish();
     await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(guestState.clue, 'Under the table');
-    assert.equal(hostState.clue, '');
+    assert.deepEqual(guestState.winners, [guest.id]);
+    assert.deepEqual(hostState.winners, [guest.id]);
     host.close();
     assert.match(hostLeft, /host left/i);
   } finally {
