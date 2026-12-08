@@ -30,6 +30,10 @@ function timeLabel(seconds) {
   const n = Math.max(0, Math.floor(seconds));
   return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 }
+function finishLabel(seconds) {
+  const ticks = Math.round(Math.max(0, seconds) * 100);
+  return Math.floor(ticks / 6000) + ':' + ((ticks % 6000) / 100).toFixed(2).padStart(5, '0');
+}
 try {
   $('#name').value = localStorage.getItem('arkkeepers-player-name') || '';
 } catch {}
@@ -194,7 +198,7 @@ function prepareEnding() {
   $('#personalResult').textContent =
     placeLabel(rankings.findIndex((p) => p.id === session.id) + 1) +
     (self?.finishTime !== null
-      ? ' · ' + timeLabel(self.finishTime)
+      ? ' · ' + finishLabel(self.finishTime)
       : ' · ' + Math.round((self.distance / FINISH_DISTANCE) * 100) + '% of the trail');
   $('#clueText').textContent = won
     ? state.clue || 'Find the Ark with your host.'
@@ -207,7 +211,7 @@ function prepareEnding() {
     const result = document.createElement('span');
     result.textContent =
       player.finishTime !== null
-        ? timeLabel(player.finishTime)
+        ? finishLabel(player.finishTime)
         : Math.round((player.distance / FINISH_DISTANCE) * 100) + '%';
     item.append(name, result);
     $('#standings').append(item);
@@ -372,3 +376,4 @@ function frame(now) {
 }
 displayStage();
 requestAnimationFrame(frame);
+
