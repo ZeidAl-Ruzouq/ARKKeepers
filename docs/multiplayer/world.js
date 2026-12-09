@@ -70,12 +70,12 @@ export class RunWorld extends PixelWorld {
       const band = Math.floor((distance + z) / 11) % 2;
       this.quad(a, b, -0.56, 0.56, band ? '#a89163' : '#ad9667');
       this.quad(a, b, -0.5, 0.5, band ? '#d6bd8c' : '#d3ba88');
-      this.quad(a, b, -0.5, -0.485, '#edd5a8');
-      this.quad(a, b, 0.485, 0.5, '#edd5a8');
-      for (let lane = 1; lane < LANE_COUNT; lane++) {
-        const x = lane / LANE_COUNT - 0.5;
-        if (Math.floor((distance + z) / 8) % 3 !== 0)
-          this.quad(a, b, x - 0.0015, x + 0.0015, '#eee0b16b');
+      // Five worn footpaths and shallow ruts, without painted road markings.
+      for (let lane = 0; lane < LANE_COUNT; lane++) {
+        const x = (lane - CENTER_LANE) / LANE_COUNT;
+        this.quad(a, b, x - 0.066, x + 0.066, band ? '#d9c294' : '#d6bd8e');
+        this.quad(a, b, x - 0.081, x - 0.076, '#b79b6a55');
+        this.quad(a, b, x + 0.076, x + 0.081, '#b79b6a55');
       }
       // Small stones and wheel tracks give the ground a sense of speed.
       if (Math.floor((distance + z) / 4) % 3 === 0) {
@@ -501,33 +501,25 @@ export class RunWorld extends PixelWorld {
         '#d4a16c',
       );
     } else if (kind === 'barrier') {
-      for (const x of [-length * 0.43, length * 0.43])
-        this.path(
-          [
-            [x, 1],
-            [x, -25],
-          ],
-          3,
-          '#7d6040',
-        );
-      this.rect(-length / 2, -22, length, 8, '#b28c57');
-      for (let x = -length / 2 + 3; x < length / 2 - 6; x += 12)
-        this.poly(
-          [
-            [x, -22],
-            [x + 6, -22],
-            [x + 1, -14],
-            [x - 5, -14],
-          ],
-          '#e7c997',
-        );
+      // A fallen bundle of reeds tied with plant-fibre cord.
+      for (let y = -17; y < -1; y += 3) {
+        this.path([[-length / 2, y], [length / 2, y + Math.sin(y) * 2]], 3,
+          y % 2 ? '#b99c58' : '#cfb774');
+      }
+      for (const x of [-length * .28, length * .28]) {
+        this.path([[x, -18], [x + 2, -2]], 2, '#7d6743');
+        this.path([[x - 3, -8], [x + 5, -10]], 1, '#e1ce96');
+      }
     } else if (kind === 'cart') {
       for (const x of [-length * 0.35, length * 0.35]) {
-        c.strokeStyle = '#5c4c35';
+        c.strokeStyle = '#86613b';
+        c.fillStyle = '#b38c54';
         c.lineWidth = 4;
         c.beginPath();
         c.ellipse(x, -8, 8, 11, 0, 0, Math.PI * 2);
+        c.fill();
         c.stroke();
+        this.path([[x, -17], [x, 1]], 2, '#795a37');
         this.path(
           [
             [x - 6, -8],
@@ -769,59 +761,46 @@ export class RunWorld extends PixelWorld {
     }
   }
   finish(z, distance, time) {
-    const c = this.c,
-      p = this.project(z, CENTER_LANE, distance);
+    const c = this.c, p = this.project(z, CENTER_LANE, distance);
     if (z < -20) return;
-    const q = this.project(z + 5, CENTER_LANE, distance);
-    for (let row = 0; row < 2; row++) {
-      const a = this.project(z + row * 3, CENTER_LANE, distance),
-        b = this.project(z + (row + 1) * 3, CENTER_LANE, distance);
-      for (let j = 0; j < 20; j++)
-        this.quad(a, b, -0.5 + j / 20, -0.5 + (j + 1) / 20, (row + j) % 2 ? '#374137' : '#f4e7bf');
+    // A rough stone threshold marks arrival at the camp.
+    for (let j = 0; j < 24; j++) {
+      const t = this.project(z + noise(j) * 2, CENTER_LANE, distance);
+      const x = t.x + (j / 23 - .5) * t.width;
+      c.save(); c.translate(x, t.y); c.scale(t.scale, t.scale);
+      this.rock(-8, -2, 13 + noise(j + 4) * 5, 4);
+      c.restore();
     }
     for (const side of [-1, 1]) {
-      const x = p.x + side * p.width * 0.51;
-      this.path(
-        [
-          [x, p.y],
-          [x, p.y - 105 * p.scale],
-        ],
-        5 * p.scale,
-        '#80623f',
-      );
-      c.save();
-      c.translate(x, p.y);
-      c.scale(p.scale * 1.7, p.scale * 1.7);
-      this.flag(time, side);
+      const x = p.x + side * p.width * .51;
+      this.path([[x, p.y], [x + side * 3 * p.scale, p.y - 93 * p.scale]], 6 * p.scale, '#80623f');
+      c.save(); c.translate(x, p.y); c.scale(p.scale * 1.4, p.scale * 1.4);
+      for (let k = 0; k < 4; k++) this.rock(-11 + k % 2 * 3, -k * 7, 20 - k * 2, 8);
       c.restore();
       for (let j = 0; j < 5; j++) {
         c.save();
-        c.translate(p.x + side * p.width * (0.57 + j * 0.045), q.y + j * 3 * p.scale);
+        c.translate(p.x + side * p.width * (.57 + j * .045), p.y + j * 3 * p.scale);
         c.scale(p.scale * 1.3, p.scale * 1.3);
         this.human(time * 4 + j, LINEN[j], false, true, j / 5);
         c.restore();
       }
     }
-    const top = p.y - 102 * p.scale;
-    this.poly(
-      [
-        [p.x - p.width * 0.52, top],
-        [p.x + p.width * 0.52, top],
-        [p.x + p.width * 0.52, top + 24 * p.scale],
-        [p.x - p.width * 0.52, top + 24 * p.scale],
-      ],
-      '#7f4635',
-    );
-    c.font = 'bold ' + Math.max(4, Math.round(16 * p.scale)) + 'px monospace';
-    c.textAlign = 'center';
-    c.fillStyle = '#f7e4b4';
-    c.fillText('F I N I S H', p.x, top + 17 * p.scale);
+    const top = p.y - 91 * p.scale;
+    this.path([[p.x - p.width * .52, top], [p.x + p.width * .52, top + 2 * p.scale]], 7 * p.scale, '#947347');
+    // Undyed woven cloth hangs from the timber lintel; no race signage.
+    for (const side of [-1, 1]) {
+      const x = p.x + side * p.width * .39;
+      const sway = Math.sin(time * 2 + side) * 3 * p.scale;
+      this.poly([[x - 12 * p.scale, top], [x + 12 * p.scale, top],
+        [x + 14 * p.scale + sway, top + 42 * p.scale], [x - 10 * p.scale + sway, top + 45 * p.scale]], '#d9c69d');
+      for (let k = 0; k < 4; k++) this.path([[x - 9 * p.scale, top + (9 + k * 7) * p.scale],
+        [x + 10 * p.scale, top + (9 + k * 7) * p.scale]], p.scale, '#aa8d61');
+    }
     for (let j = 0; j < 5; j++) {
       const t = this.project(z + 30 + j * 12, CENTER_LANE, distance);
-      c.save();
-      c.translate(t.x + (j % 2 ? 1 : -1) * t.width * 0.7, t.y);
+      c.save(); c.translate(t.x + (j % 2 ? 1 : -1) * t.width * .7, t.y);
       c.scale(t.scale * 1.8, t.scale * 1.8);
-      this.tent({ x: -25, y: -8, w: 50, h: 15 }, time);
+      this.tent({x:-25, y:-8, w:50, h:15}, time);
       c.restore();
     }
   }

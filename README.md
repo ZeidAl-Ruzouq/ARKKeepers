@@ -10,7 +10,7 @@ An arcade runner through the hills of Hormah: dodge carts, jump logs and broken 
 
 Host a race and send your friends the room code. Two to eight players join on their own devices. A race takes about three minutes.
 
-Swipe sideways to change lanes and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Everyone gets the same five-lane trail, with spectators, palms, and a finish line. First back to camp wins. Everyone can explore the 3D Ark at the end.
+Swipe sideways to change lanes and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Everyone gets the same five-lane trail, with camp followers, palms, and a stone camp entrance. First back to camp wins. Everyone can explore the 3D Ark at the end.
 
 Keep the host page open. PeerJS connects the browsers over WebRTC. Room codes need internet, and some school networks may block connections.
 
