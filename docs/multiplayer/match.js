@@ -5,6 +5,17 @@ export const RUN_SPEED = 24;
 export const MAX_PLAYERS = 8;
 export const LANE_COUNT = 5;
 export const CENTER_LANE = 2;
+export const TEAMS = {
+  israelites: { name: 'Israelites', color: '#55b9d1' },
+  amalekites: { name: 'Amalekites', color: '#db9360' },
+};
+export const ITEM_NAMES = {
+  boost: 'Dates',
+  shield: 'Shield',
+  magnet: 'Wind charm',
+  dust: 'Dust jar',
+  sling: 'Sling',
+};
 export const SASHES = [
   '#80c4d0',
   '#e5aa78',
@@ -56,6 +67,57 @@ export function buildCourse(seed) {
   return rows;
 }
 
+export function buildPickups(seed) {
+  const random = randomGenerator(seed ^ 0x7f4a7c15);
+  const course = buildCourse(seed);
+  const items = [];
+  let index = 0;
+  for (let d = 55; d < FINISH_DISTANCE - 80; d += 40) {
+    const next = course.find((row) => row.distance >= d);
+    const lane = next?.safeLane ?? CENTER_LANE;
+    const kind =
+      index % 5 === 3
+        ? ['boost', 'shield', 'magnet', 'dust', 'sling'][Math.floor(random() * 5)]
+        : 'coin';
+    const count = kind === 'coin' ? 3 : 1;
+    for (let j = 0; j < count; j++)
+      items.push({ id: items.length, distance: d + j * 7, lane, kind });
+    index++;
+  }
+  return items;
+}
+export function setTeam(match, id, team) {
+  const player = match.players.find((p) => p.id === id);
+  if (match.phase !== 'lobby' || !player || typeof team !== 'string' || !Object.hasOwn(TEAMS, team))
+    return false;
+  player.team = team;
+  player.color = TEAMS[team].color;
+  return true;
+}
+export function teamStats(players, elapsed = 0) {
+  return Object.entries(TEAMS).map(([id, team]) => {
+    const members = players.filter((p) => p.team === id && p.connected);
+    const progress = members.length
+      ? members.reduce((s, p) => s + p.distance / FINISH_DISTANCE, 0) / members.length
+      : 0;
+    const time = members.length
+      ? members.reduce(
+          (s, p) => s + (p.finishTime ?? elapsed + (FINISH_DISTANCE - p.distance) / RUN_SPEED),
+          0,
+        ) / members.length
+      : Infinity;
+    return {
+      id,
+      name: team.name,
+      color: team.color,
+      count: members.length,
+      progress,
+      time,
+      coins: members.reduce((s, p) => s + p.coins, 0),
+    };
+  });
+}
+
 export function createMatch(seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
   return {
     phase: 'lobby',
@@ -64,6 +126,8 @@ export function createMatch(seed = crypto.getRandomValues(new Uint32Array(1))[0]
     round: 0,
     seed,
     course: buildCourse(seed),
+    pickups: buildPickups(seed),
+    teamWinners: [],
     players: [],
     firstFinishAt: null,
     winners: [],
@@ -72,8 +136,14 @@ export function createMatch(seed = crypto.getRandomValues(new Uint32Array(1))[0]
   };
 }
 
-function event(match, type, player) {
-  match.events.push({ id: ++match.nextEvent, type, player: player?.id, at: match.clock });
+function event(match, type, player, details = {}) {
+  match.events.push({
+    id: ++match.nextEvent,
+    type,
+    player: player?.id,
+    at: match.clock,
+    ...details,
+  });
   match.events = match.events.slice(-16);
 }
 
@@ -90,6 +160,17 @@ function resetRunner(player) {
     nextObstacle: 0,
     finishTime: null,
     speed: 0,
+    coins: 0,
+    nextPickup: 0,
+    useNumber: 0,
+    gadget: null,
+    gadgetReadyAt: 0,
+    boostUntil: 0,
+    shieldUntil: 0,
+    magnetUntil: 0,
+    slowUntil: 0,
+    guardUntil: 0,
+    combo: 0,
   });
 }
 
@@ -108,9 +189,15 @@ export function addPlayer(match, id, name) {
         .replace(/[\u0000-\u001f]/g, '')
         .trim()
         .slice(0, 18) || 'Runner',
+    team:
+      match.players.filter((p) => p.team === 'israelites').length <=
+      match.players.filter((p) => p.team === 'amalekites').length
+        ? 'israelites'
+        : 'amalekites',
     color: SASHES[match.players.length],
     connected: true,
   };
+  player.color = TEAMS[player.team].color;
   resetRunner(player);
   match.players.push(player);
   return player;
@@ -125,13 +212,17 @@ export function disconnectPlayer(match, id) {
 }
 
 export function startMatch(match) {
-  if (match.phase !== 'lobby' || match.players.filter((player) => player.connected).length < 2)
+  if (
+    match.phase !== 'lobby' ||
+    Object.keys(TEAMS).some((team) => !match.players.some((p) => p.connected && p.team === team))
+  )
     return false;
   match.round++;
   match.phase = 'intro';
   match.phaseAt = match.clock;
   match.firstFinishAt = null;
   match.winners = [];
+  match.teamWinners = [];
   for (const player of match.players) resetRunner(player);
   event(match, 'start');
   return true;
@@ -144,8 +235,10 @@ export function resetMatch(match) {
   match.phaseAt = match.clock;
   match.firstFinishAt = null;
   match.winners = [];
+  match.teamWinners = [];
   match.seed = (match.seed + 7919) >>> 0;
   match.course = buildCourse(match.seed);
+  match.pickups = buildPickups(match.seed);
   for (const player of match.players) resetRunner(player);
   return true;
 }
@@ -175,8 +268,55 @@ export function acceptInput(match, id, input) {
       event(match, 'jump', player);
     }
   }
+  if (Number.isSafeInteger(input.use) && input.use > player.useNumber) {
+    player.useNumber = input.use;
+    useGadget(match, player);
+  }
 }
 
+function useGadget(match, player) {
+  if (match.clock < player.gadgetReadyAt) return;
+  const kind = player.gadget || (player.coins >= 8 ? 'dust' : null);
+  if (!kind) return;
+  const rivals = match.players.filter(
+    (p) =>
+      p.connected &&
+      p.team !== player.team &&
+      p.finishTime === null &&
+      Math.abs(p.distance - player.distance) < 220,
+  );
+  rivals.sort(
+    (a, b) => Math.abs(a.distance - player.distance) - Math.abs(b.distance - player.distance),
+  );
+  const target = rivals[0];
+  if (!target) return;
+  if (!player.gadget) player.coins -= 8;
+  player.gadget = null;
+  player.gadgetReadyAt = match.clock + 3;
+  event(match, 'gadget', player, { kind, target: target.id });
+  if (target.shieldUntil > match.clock) {
+    target.shieldUntil = 0;
+    event(match, 'block', target);
+    return;
+  }
+  if (target.guardUntil > match.clock) return;
+  target.slowUntil = match.clock + (kind === 'sling' ? 1.3 : 1.8);
+  target.guardUntil = match.clock + 4;
+  event(match, 'slowed', target, { kind, source: player.id });
+}
+function collect(match, player, item, now) {
+  if (item.kind === 'coin') {
+    player.combo++;
+    player.coins += player.combo % 5 === 0 ? 3 : 1;
+    event(match, 'coin', player, { amount: player.combo % 5 === 0 ? 3 : 1, combo: player.combo });
+  } else {
+    if (item.kind === 'boost') player.boostUntil = now + 4;
+    if (item.kind === 'shield') player.shieldUntil = now + 9;
+    if (item.kind === 'magnet') player.magnetUntil = now + 7;
+    if (item.kind === 'dust' || item.kind === 'sling') player.gadget = item.kind;
+    event(match, 'pickup', player, { kind: item.kind });
+  }
+}
 export function rankPlayers(players) {
   return [...players].sort((a, b) => {
     if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
@@ -190,7 +330,11 @@ function advanceRunner(match, player, dt, now) {
   if (player.finishTime !== null) return;
   const direction = Math.sign(player.targetLane - player.lane);
   player.lane += direction * Math.min(Math.abs(player.targetLane - player.lane), dt * 7.5);
-  const speed = RUN_SPEED * (now < player.stumbleUntil ? 0.32 : 1);
+  const speed =
+    RUN_SPEED *
+    (now < player.stumbleUntil ? 0.32 : 1) *
+    (now < player.boostUntil ? 1.36 : 1) *
+    (now < player.slowUntil ? 0.58 : 1);
   player.speed = speed;
   const before = player.distance;
   player.distance = Math.min(FINISH_DISTANCE, before + speed * dt);
@@ -202,10 +346,24 @@ function advanceRunner(match, player, dt, now) {
       (row.jumpable === false || jumpHeight(player, now) < 0.27) &&
       now >= player.stumbleUntil
     ) {
+      if (player.shieldUntil > now) {
+        player.shieldUntil = 0;
+        event(match, 'block', player);
+        continue;
+      }
+      player.combo = 0;
       player.hits++;
       player.stumbleUntil = now + 0.95;
       event(match, 'hit', player);
     }
+  }
+  while (match.pickups[player.nextPickup]?.distance <= player.distance) {
+    const item = match.pickups[player.nextPickup++];
+    if (
+      Math.abs(player.lane - item.lane) < 0.46 ||
+      (item.kind === 'coin' && player.magnetUntil > now)
+    )
+      collect(match, player, item, now);
   }
   if (player.distance >= FINISH_DISTANCE) {
     const crossing = now - dt + (FINISH_DISTANCE - before) / speed;
@@ -228,6 +386,11 @@ function finish(match) {
         : Math.abs(player.distance - first.distance) < 0.01 && player.hits === first.hits,
     )
     .map((player) => player.id);
+  const teams = teamStats(match.players, match.clock - match.phaseAt).filter((team) => team.count);
+  const best = Math.min(...teams.map((team) => team.time));
+  match.teamWinners = teams
+    .filter((team) => Math.abs(team.time - best) < 0.01)
+    .map((team) => team.id);
   event(match, 'finish');
 }
 
@@ -247,8 +410,9 @@ export function stepMatch(match, elapsed) {
     cursor += dt;
     for (const player of match.players) advanceRunner(match, player, dt, cursor);
     if (
-      match.players.every((player) => player.finishTime !== null) ||
-      (match.firstFinishAt !== null && cursor >= match.firstFinishAt + 15)
+      match.players
+        .filter((player) => player.connected)
+        .every((player) => player.finishTime !== null)
     ) {
       finish(match);
       return;
@@ -266,7 +430,11 @@ export function snapshot(match, recipient) {
     seed: match.seed,
     firstFinishAt: match.firstFinishAt,
     winners: [...match.winners],
-    players: match.players.map(({ jumpNumber, nextObstacle, ...player }) => ({ ...player })),
+    teamWinners: [...match.teamWinners],
+    teams: teamStats(match.players, Math.max(0, match.clock - match.phaseAt)),
+    players: match.players.map(({ jumpNumber, useNumber, nextObstacle, ...player }) => ({
+      ...player,
+    })),
     events: match.events,
   };
 }

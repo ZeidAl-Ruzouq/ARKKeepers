@@ -85,6 +85,8 @@ test('first arrival wins and results agree for everyone', () => {
   m.course = [];
   m.players[0].distance = FINISH_DISTANCE - 5;
   stepMatch(m, 16);
+  assert.equal(m.phase, 'playing', 'Other runners can still reach camp');
+  stepMatch(m, 240);
   assert.equal(m.phase, 'finished');
   assert.deepEqual(m.winners, ['a']);
   assert.deepEqual(snapshot(m, 'b').winners, ['a']);

@@ -56,6 +56,10 @@
           <button id="copyCode" class="room-code" title="Copy invite link">
             <span id="roomCode"></span><span class="copy-label">Copy invite</span>
           </button>
+          <div class="team-choice" aria-label="Choose team">
+            <button id="joinIsraelites" type="button" aria-pressed="true">Israelites</button>
+            <button id="joinAmalekites" type="button" aria-pressed="false">Amalekites</button>
+          </div>
           <ul id="runnerList" class="runner-list" aria-label="Runners"></ul>
           <div id="hostOptions" hidden>
             <button id="startMatch" class="primary">Start race</button>
@@ -81,8 +85,15 @@
           </div>
           <span class="camp-label">CAMP</span>
         </div>
-        <time id="raceTime">0:00</time>
+        <time id="raceTime">0:00</time><span id="coinCount" aria-label="Coins">◉ 0</span>
       </div>
+      <div id="teamRace" hidden>
+        <span id="israelitesScore">Israelites 0%</span
+        ><span id="amalekitesScore">Amalekites 0%</span>
+      </div>
+      <div id="buffs" hidden></div>
+      <div id="itemToast" role="status" aria-live="polite"></div>
+      <div id="impact" aria-hidden="true"></div>
       <div id="hudActions" hidden>
         <button id="sound" aria-label="Mute sound" aria-pressed="true">♪</button
         ><button id="menuButton" aria-label="Open menu">Ⅱ</button>
@@ -93,7 +104,11 @@
           <button id="moveLeft" aria-label="Move left">‹</button
           ><button id="moveRight" aria-label="Move right">›</button>
         </div>
-        <button id="jumpButton">Jump</button>
+        <div class="ability-controls">
+          <button id="gadgetButton" title="Use gadget · Q" aria-label="Use gadget">
+            Dust jar · 8◉</button
+          ><button id="jumpButton">Jump</button>
+        </div>
       </div>
       <section id="intro" class="screen intro" hidden>
         <div class="intro-content">
@@ -102,7 +117,7 @@
             <p lang="he" dir="rtl">ההתקפה נכשלה. משה והארון נשארו במחנה.</p>
             <p>The advance failed. Moses and the Ark stayed in camp.</p>
           </div>
-          <p class="race-prompt">Race back to camp.</p>
+          <p class="race-prompt">Two teams. One trail.</p>
           <span id="introCountdown" class="countdown"></span>
         </div>
       </section>

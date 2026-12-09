@@ -1,18 +1,180 @@
-// Original procedural ambience and instruments; these are not ancient-music reconstructions.
-export class JourneyAudio{
- constructor(){this.enabled=true;this.context=null;this.ready=false;this.lastStep=0;this.nextBeat=0;this.nextNote=0;this.phrase=0;this.nextHorn=0;this.level=0;this.nodes=[];}
- async start(){if(!this.enabled)return false;try{if(!this.context){const C=window.AudioContext||window.webkitAudioContext;if(!C)throw new Error('No Web Audio');const c=this.context=new C();this.master=c.createGain();this.master.gain.value=.42;this.analyser=c.createAnalyser();this.analyser.fftSize=256;this.wave=new Uint8Array(this.analyser.fftSize);this.master.connect(this.analyser);this.analyser.connect(c.destination);
- const noise=c.createBuffer(1,c.sampleRate*3,c.sampleRate),v=noise.getChannelData(0);let brown=0;for(let i=0;i<v.length;i++){brown=(brown+(Math.random()*2-1)*.05)/1.025;v[i]=brown*2;}this.noise=noise;
- const air=c.createBufferSource();air.buffer=noise;air.loop=true;const filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=850;this.wind=c.createGain();this.wind.gain.value=.1;air.connect(filter);filter.connect(this.wind);this.wind.connect(this.master);const crowdFilter=c.createBiquadFilter();crowdFilter.type='bandpass';crowdFilter.frequency.value=300;crowdFilter.Q.value=.6;this.crowd=c.createGain();this.crowd.gain.value=0;air.connect(crowdFilter);crowdFilter.connect(this.crowd);this.crowd.connect(this.master);air.start();this.nodes.push(air);
- for(const f of [146.83,220]){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.value=.024;o.connect(g);g.connect(this.master);o.start();this.nodes.push(o);}this.lastStep=c.currentTime;this.nextBeat=c.currentTime+.5;this.nextNote=c.currentTime+.25;}
- await this.context.resume();this.master.gain.setTargetAtTime(.42,this.context.currentTime,.12);this.ready=this.context.state==='running';return this.ready;}catch{this.ready=false;return false}}
- async toggle(){this.enabled=!this.enabled;if(this.enabled)return this.start();if(this.context){this.master.gain.setTargetAtTime(0,this.context.currentTime,.02);await this.context.suspend();}this.ready=false;this.level=0;return false}
- tone(freq,volume=.12,duration=.2,type='triangle',delay=0){const c=this.context;if(!c||!this.enabled||c.state!=='running')return;const t=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.018);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(this.master);o.start(t);o.stop(t+duration+.03);}
- noiseHit(volume=.08,duration=.08,frequency=550){const c=this.context;if(!c||!this.enabled||c.state!=='running')return;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this.noise;f.type='bandpass';f.frequency.value=frequency;f.Q.value=.8;s.connect(f);f.connect(g);g.connect(this.master);g.gain.setValueAtTime(volume,c.currentTime);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+duration);s.start();s.stop(c.currentTime+duration);}
- horn(final=false){this.tone(146.83,.13,final?1.6:.8,'sawtooth');this.tone(293.66,.045,final?1.6:.8,'sine');if(final){this.tone(196,.12,1.5,'triangle',.45);this.noiseHit(.18,1.3,400)}}
- tick(game,{paused=false,gallery=false,encounter=false,title=false}={}){const c=this.context;if(!c||c.state!=='running'||!this.enabled){this.level=0;return;}const quiet=paused||document.hidden;this.master.gain.setTargetAtTime(quiet?0:gallery?.26:.42,c.currentTime,.1);this.analyser.getByteTimeDomainData(this.wave);this.level=Math.sqrt(this.wave.reduce((s,v)=>s+((v-128)/128)**2,0)/this.wave.length);if(quiet)return;const t=c.currentTime,procession=game.chapter===2&&game.sub===1;this.crowd?.gain.setTargetAtTime(procession&&!gallery?.09:0,t,.3);if(procession&&!gallery&&!game.dialogue.length&&game.player.walk&&t>this.nextHorn){this.horn();this.nextHorn=t+8;}
- if(!gallery&&!title&&!game.dialogue.length&&game.player.walk&&t-this.lastStep>.31){this.noiseHit(.13,.07,500);this.lastStep=t;}
- if(t>this.nextNote){const melody=[146.83,196,220,164.81,196,293.66,220,196];this.tone(melody[this.phrase++%melody.length],gallery?.045:.065,1.05,'sine');this.nextNote=t+(gallery?2.8:2.1);}
- if(procession&&!gallery&&!game.dialogue.length&&!title&&t>this.nextBeat){this.tone(72,.16,.16,'sine');this.noiseHit(.06,.09,180);if(this.phrase%4===0)this.tone(146.83,.06,.5,'triangle');this.nextBeat=t+.68;}
- }
+// Original instrumental loop: plucked strings, flute, bass, and hand percussion.
+const SCALE = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19];
+const MELODY = [
+  [4, -1, 6, 4, 3, -1, 2, 3, 4, -1, 7, 6, 4, 3, 2, -1],
+  [3, -1, 5, 3, 2, -1, 1, 2, 3, 5, 6, -1, 5, 3, 2, -1],
+  [2, -1, 4, 2, 1, -1, 0, 1, 2, 4, 5, 4, 2, 1, 0, -1],
+  [1, 2, 3, -1, 4, 3, 2, 1, 0, -1, 2, 3, 4, 2, 1, -1],
+];
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+export class JourneyAudio {
+  constructor() {
+    this.enabled = true;
+    this.context = null;
+    this.ready = false;
+    this.level = 0;
+    this.step = 0;
+    this.gallery = false;
+    this.paused = false;
+    this.lastStep = 0;
+  }
+  async start() {
+    if (!this.enabled) return false;
+    try {
+      if (!this.context) {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        const c = (this.context = new Audio());
+        this.master = c.createGain();
+        this.master.gain.value = 0.65;
+        const compressor = c.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.ratio.value = 4;
+        this.music = c.createGain();
+        this.music.gain.value = 0.62;
+        this.music.connect(this.master);
+        this.master.connect(compressor);
+        compressor.connect(c.destination);
+        this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        this.nextNote = c.currentTime + 0.08;
+        this.timer = setInterval(() => this.schedule(), 30);
+      }
+      await this.context.resume();
+      this.ready = this.context.state === 'running';
+      if (this.nextNote < this.context.currentTime) this.nextNote = this.context.currentTime + 0.08;
+      return this.ready;
+    } catch {
+      this.ready = false;
+      return false;
+    }
+  }
+  async toggle() {
+    this.enabled = !this.enabled;
+    if (this.enabled) return this.start();
+    if (this.context) await this.context.suspend();
+    this.ready = false;
+    return false;
+  }
+  voice(freq, volume, duration, type, time, bus = this.master) {
+    const c = this.context;
+    if (!c || c.state !== 'running' || !this.enabled) return;
+    const o = c.createOscillator(),
+      g = c.createGain(),
+      filter = c.createBiquadFilter();
+    o.type = type;
+    o.frequency.value = freq;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(type === 'triangle' ? 2200 : 1400, time);
+    filter.frequency.exponentialRampToValueAtTime(400, time + duration);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), time + 0.009);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    o.connect(filter);
+    filter.connect(g);
+    g.connect(bus);
+    o.start(time);
+    o.stop(time + duration + 0.02);
+    o.onended = () => {
+      o.disconnect();
+      filter.disconnect();
+      g.disconnect();
+    };
+  }
+  tone(freq, volume = 0.12, duration = 0.2, type = 'triangle', delay = 0) {
+    if (this.context) this.voice(freq, volume, duration, type, this.context.currentTime + delay);
+  }
+  noiseAt(time, volume, duration, frequency, bus) {
+    const c = this.context;
+    if (!c || !this.enabled || c.state !== 'running') return;
+    const source = c.createBufferSource(),
+      f = c.createBiquadFilter(),
+      g = c.createGain();
+    source.buffer = this.noise;
+    f.type = 'bandpass';
+    f.frequency.value = frequency;
+    f.Q.value = 1.3;
+    g.gain.setValueAtTime(volume, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    source.connect(f);
+    f.connect(g);
+    g.connect(bus);
+    source.start(time);
+    source.stop(time + duration);
+    source.onended = () => {
+      source.disconnect();
+      f.disconnect();
+      g.disconnect();
+    };
+  }
+  noiseHit(volume = 0.08, duration = 0.08, frequency = 550) {
+    if (this.context)
+      this.noiseAt(this.context.currentTime, volume, duration, frequency, this.master);
+  }
+  schedule() {
+    const c = this.context;
+    if (!c || c.state !== 'running' || !this.enabled) return;
+    if (this.nextNote < c.currentTime - 0.5) this.nextNote = c.currentTime + 0.05;
+    while (this.nextNote < c.currentTime + 0.16) {
+      const t = this.nextNote,
+        s = this.step % 512,
+        bar = Math.floor(s / 16),
+        beat = s % 16;
+      if (!this.paused && !document.hidden) {
+        const root = [50, 46, 48, 45][Math.floor(bar / 2) % 4];
+        const variation = Math.floor(bar / 8);
+        const melody = MELODY[bar % 4][variation === 2 ? (beat + 4) % 16 : beat];
+        if (melody >= 0) {
+          this.voice(
+            hz(62 + SCALE[melody] + (variation === 2 ? -12 : 0)),
+            0.14,
+            0.42,
+            'triangle',
+            t,
+            this.music,
+          );
+          this.voice(hz(74 + SCALE[melody]), 0.025, 0.3, 'sine', t + 0.006, this.music);
+          if ((bar % 4 === 3 || variation === 3) && beat % 4 === 0)
+            this.voice(hz(62 + SCALE[melody]), 0.035, 0.7, 'sine', t + 0.13, this.music);
+        }
+        if (beat % 2 === 0) {
+          const arp = [0, 7, 12, 15, 7, 12, 19, 12][Math.floor(beat / 2)];
+          this.voice(hz(root + arp), 0.075, 0.34, 'triangle', t, this.music);
+        }
+        if (beat % 4 === 0) this.voice(hz(root - 12), 0.12, 0.48, 'sine', t, this.music);
+        if ([0, 6, 8, 14].includes(beat)) {
+          this.voice(beat === 0 || beat === 8 ? 91 : 136, 0.14, 0.12, 'sine', t, this.music);
+          this.noiseAt(t, 0.055, 0.075, beat % 8 === 0 ? 220 : 700, this.music);
+        }
+        if (beat % 2 === 1) this.noiseAt(t, 0.024, 0.035, 4200, this.music);
+      }
+      this.nextNote += 60 / 112 / 4;
+      this.step++;
+    }
+  }
+  coin(combo = 1) {
+    this.tone(hz(81 + (combo % 5) * 2), 0.11, 0.13, 'sine');
+    this.tone(hz(93 + (combo % 5) * 2), 0.045, 0.16, 'sine', 0.045);
+  }
+  pickup() {
+    [62, 65, 69, 74].forEach((n, i) => this.tone(hz(n), 0.12, 0.26, 'triangle', i * 0.065));
+  }
+  horn(final = false) {
+    [50, 57, 62].forEach((n, i) =>
+      this.tone(hz(n), 0.07, final ? 0.8 : 0.35, 'triangle', i * 0.09),
+    );
+    if (final) [65, 69, 74].forEach((n, i) => this.tone(hz(n), 0.09, 0.6, 'sine', 0.4 + i * 0.1));
+  }
+  tick(game, { paused = false, gallery = false, title = false } = {}) {
+    this.gallery = gallery;
+    this.paused = paused;
+    if (!this.context || this.context.state !== 'running') return;
+    const t = this.context.currentTime;
+    this.master.gain.setTargetAtTime(paused ? 0 : 0.65, t, 0.1);
+    this.music.gain.setTargetAtTime(gallery ? 0.35 : title ? 0.42 : 0.62, t, 0.3);
+    if (!paused && !gallery && !title && game.player.walk && t - this.lastStep > 0.26) {
+      this.noiseHit(0.025, 0.04, 340);
+      this.lastStep = t;
+    }
+  }
 }

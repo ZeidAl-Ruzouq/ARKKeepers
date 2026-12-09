@@ -1,7 +1,14 @@
 import { RoomSession } from './room.js';
 import { RunWorld } from './world.js';
 import { RunnerControls } from './controls.js';
-import { FINISH_DISTANCE, INTRO_SECONDS, ROUND_SECONDS, rankPlayers } from './match.js';
+import {
+  FINISH_DISTANCE,
+  INTRO_SECONDS,
+  ROUND_SECONDS,
+  rankPlayers,
+  TEAMS,
+  ITEM_NAMES,
+} from './match.js';
 import { JourneyAudio } from '../game/sound.js';
 import { ArkViewer } from '../ark/ark-viewer.js';
 
@@ -21,6 +28,7 @@ let lastFrame = performance.now();
 const controls = new RunnerControls(canvas, {
   onLane: (lane) => session?.input({ lane }),
   onJump: (jump) => session?.input({ jump }),
+  onUse: (use) => session?.input({ use }),
 });
 
 function placeLabel(n) {
@@ -54,6 +62,8 @@ function displayStage() {
   $('#hud').hidden = phase !== 'playing';
   $('#hudActions').hidden = phase === 'home' || phase === 'finished';
   $('#runControls').hidden = phase !== 'playing';
+  $('#teamRace').hidden = phase !== 'playing';
+  $('#buffs').hidden = phase !== 'playing';
   if (phase !== 'playing') $('#finishNotice').hidden = true;
 }
 function showHome(message = '') {
@@ -63,6 +73,7 @@ function showHome(message = '') {
   phase = 'home';
   rosterKey = '';
   lastEvent = 0;
+  $('#itemToast').textContent = '';
   controls.enabled = false;
   $('#homeStatus').textContent = message;
   $('#worldDescription').textContent = '';
@@ -124,12 +135,14 @@ async function connect(host) {
 }
 function renderLobby() {
   if (!state || !session) return;
-  const key = state.players.map((p) => p.id + p.name + p.connected).join('|');
+  const key = state.players.map((p) => p.id + p.name + p.connected + p.team).join('|');
   if (key !== rosterKey) {
     rosterKey = key;
     $('#runnerList').replaceChildren();
     for (const player of state.players) {
       const item = document.createElement('li');
+      item.dataset.team = player.team;
+      item.title = TEAMS[player.team].name;
       const sash = document.createElement('i');
       sash.style.background = player.color;
       item.append(sash);
@@ -140,11 +153,19 @@ function renderLobby() {
     }
   }
   const count = state.players.filter((p) => p.connected).length;
-  $('#startMatch').disabled = count < 2;
+  const self = state.players.find((p) => p.id === session.id);
+  $('#joinIsraelites').setAttribute('aria-pressed', String(self?.team === 'israelites'));
+  $('#joinAmalekites').setAttribute('aria-pressed', String(self?.team === 'amalekites'));
+  const both = Object.keys(TEAMS).every((team) =>
+    state.players.some((p) => p.connected && p.team === team),
+  );
+  $('#startMatch').disabled = count < 2 || !both;
   $('#lobbyStatus').textContent = session.host
     ? count < 2
       ? 'Invite a friend to race.'
-      : count + ' runners ready'
+      : !both
+        ? 'Choose both teams to start.'
+        : count + ' runners ready'
     : 'Waiting for the host';
 }
 function receiveState(next) {
@@ -156,7 +177,7 @@ function receiveState(next) {
     if (phase === 'intro') {
       const self = state.players.find((p) => p.id === session.id);
       controls.reset(self?.targetLane ?? 2);
-      session.input({ lane: controls.lane, jump: 0 });
+      session.input({ lane: controls.lane, jump: 0, use: 0 });
       $('#worldDescription').textContent =
         'The advance failed. Moses and the Ark stayed in camp. Race back to camp.';
     }
@@ -177,7 +198,33 @@ function receiveState(next) {
     lastEvent = event.id;
     if (event.type === 'finish') sound.horn(true);
     if (event.player !== session.id) continue;
-    if (event.type === 'hit') sound.noiseHit(0.15, 0.16, 300);
+    if (event.type === 'hit' || event.type === 'slowed') {
+      sound.noiseHit(0.14, 0.18, 260);
+      $('#impact').classList.remove('flash');
+      void $('#impact').offsetWidth;
+      $('#impact').classList.add('flash');
+    }
+    if (event.type === 'coin') {
+      sound.coin(event.combo);
+      $('#coinCount').classList.remove('pop');
+      void $('#coinCount').offsetWidth;
+      $('#coinCount').classList.add('pop');
+      if (event.combo % 5 === 0) toast('Trail streak · +3');
+    }
+    if (event.type === 'pickup') {
+      sound.pickup();
+      toast(ITEM_NAMES[event.kind]);
+    }
+    if (event.type === 'block') {
+      sound.tone(740, 0.1, 0.25);
+      toast('Shield saved you');
+    }
+    if (event.type === 'gadget') {
+      sound.noiseHit(0.11, 0.16, 1200);
+      toast(ITEM_NAMES[event.kind]);
+    }
+    if (event.type === 'slowed')
+      toast(event.kind === 'sling' ? 'Caught by a sling!' : 'Dust in your path!');
     if (event.type === 'jump') sound.tone(330, 0.08, 0.2);
     if (event.type === 'finishRunner') sound.tone(587.33, 0.13, 0.6);
   }
@@ -185,25 +232,22 @@ function receiveState(next) {
 function prepareEnding() {
   const self = state.players.find((p) => p.id === session.id);
   const rankings = rankPlayers(state.players);
-  const winner = state.players.find((p) => p.id === state.winners[0]);
-  const won = state.winners.includes(session.id);
   $('#resultTitle').textContent =
-    state.winners.length > 1
-      ? 'A shared first place'
-      : won
-        ? 'You made it first!'
-        : (winner?.name || 'A runner') + ' wins!';
+    state.teamWinners?.length === 2
+      ? 'Both teams tied!'
+      : (TEAMS[state.teamWinners?.[0]]?.name || 'Your team') + ' win!';
   $('#personalResult').textContent =
     placeLabel(rankings.findIndex((p) => p.id === session.id) + 1) +
     (self?.finishTime !== null
       ? ' · ' + finishLabel(self.finishTime)
       : ' · ' + Math.round((self.distance / FINISH_DISTANCE) * 100) + '% of the trail');
-  $('#arrivalText').textContent = 'Moses and the Ark stayed here in camp.';
+  $('#arrivalText').textContent = '◉ ' + self.coins + ' · ' + TEAMS[self.team].name;
   $('#standings').replaceChildren();
   for (const player of rankings) {
     const item = document.createElement('li');
     const name = document.createElement('span');
     name.textContent = player.name;
+    name.style.color = TEAMS[player.team].color;
     const result = document.createElement('span');
     result.textContent =
       player.finishTime !== null
@@ -235,6 +279,21 @@ function prepareEnding() {
   $('#ark3d').focus({ preventScroll: true });
 }
 
+let toastTimer;
+function toast(text) {
+  $('#itemToast').textContent = text;
+  $('#itemToast').classList.remove('show');
+  void $('#itemToast').offsetWidth;
+  $('#itemToast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#itemToast').classList.remove('show'), 1600);
+}
+$('#joinIsraelites').onclick = () => session?.chooseTeam('israelites');
+$('#joinAmalekites').onclick = () => session?.chooseTeam('amalekites');
+$('#gadgetButton').onclick = () => {
+  controls.use();
+  canvas.focus({ preventScroll: true });
+};
 $('#host').onclick = () => connect(true);
 $('#showJoin').onclick = () => {
   $('#joinFields').hidden = !$('#joinFields').hidden;
@@ -310,12 +369,7 @@ $('#menu').addEventListener('close', () => {
   if (phase === 'playing') canvas.focus({ preventScroll: true });
 });
 window.addEventListener('keydown', (event) => {
-  if (
-    event.key === 'Escape' &&
-    !$('#menu').open &&
-    session &&
-    phase !== 'finished'
-  ) {
+  if (event.key === 'Escape' && !$('#menu').open && session && phase !== 'finished') {
     event.preventDefault();
     openMenu();
   }
@@ -342,6 +396,29 @@ function frame(now) {
       const rankings = rankPlayers(state.players);
       $('#place').textContent = placeLabel(rankings.findIndex((p) => p.id === session.id) + 1);
       $('#fieldSize').textContent = 'of ' + state.players.length;
+      $('#coinCount').textContent = '◉ ' + self.coins;
+      for (const team of state.teams || [])
+        $('#' + team.id + 'Score').textContent =
+          team.name + ' ' + Math.round(team.progress * 100) + '%';
+      const gadgetCooldown = Math.max(0, self.gadgetReadyAt - state.clock);
+      $('#gadgetButton').textContent =
+        gadgetCooldown > 0
+          ? Math.ceil(gadgetCooldown) + 's'
+          : self.gadget
+            ? ITEM_NAMES[self.gadget] + ' · Q'
+            : 'Dust jar · 8◉';
+      $('#gadgetButton').disabled =
+        gadgetCooldown > 0 || (!self.gadget && self.coins < 8) || self.finishTime !== null;
+      const buffs = [];
+      for (const [key, label] of [
+        ['boostUntil', 'Dates'],
+        ['shieldUntil', 'Shield'],
+        ['magnetUntil', 'Wind charm'],
+      ]) {
+        if (self[key] > state.clock)
+          buffs.push(label + ' ' + Math.ceil(self[key] - state.clock) + 's');
+      }
+      $('#buffs').textContent = buffs.join(' · ');
       const progress = Math.min(100, (self.distance / FINISH_DISTANCE) * 100);
       $('#progressFill').style.width = progress + '%';
       $('#progress').setAttribute('aria-valuenow', String(Math.round(progress)));
@@ -351,11 +428,7 @@ function frame(now) {
       $('#jumpButton').textContent = 'Jump';
       $('#finishNotice').hidden = self.finishTime === null;
       if (self.finishTime !== null) {
-        const remaining = Math.max(
-          0,
-          Math.ceil((state.firstFinishAt ?? state.clock) + 15 - state.clock),
-        );
-        $('#finishNotice').textContent = 'Finished · ' + remaining + 's for the others';
+        $('#finishNotice').textContent = 'Finished · cheer for your team!';
       }
     }
   }

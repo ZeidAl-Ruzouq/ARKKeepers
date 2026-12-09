@@ -1,5 +1,6 @@
 import {
   CENTER_LANE,
+  setTeam,
   createMatch,
   addPlayer,
   disconnectPlayer,
@@ -10,7 +11,7 @@ import {
   snapshot,
 } from './match.js';
 
-const PREFIX = 'arkkeepers-run-3-';
+const PREFIX = 'arkkeepers-run-4-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function roomCode() {
@@ -81,7 +82,7 @@ export class RoomSession {
       const connection = this.peer.connect(PREFIX + this.code, {
         reliable: true,
         serialization: 'json',
-        metadata: { version: 3, id: this.id, name: String(name).slice(0, 18) },
+        metadata: { version: 4, id: this.id, name: String(name).slice(0, 18) },
       });
       this.connection = connection;
       const timeout = setTimeout(
@@ -159,7 +160,7 @@ export class RoomSession {
       const meta = connection.metadata;
       let rejection = '';
       if (
-        meta?.version !== 3 ||
+        meta?.version !== 4 ||
         typeof meta.id !== 'string' ||
         meta.id.length > 80 ||
         meta.id === this.id
@@ -201,6 +202,7 @@ export class RoomSession {
       this.packetTimes.set(playerId, window);
       if (++window.count > 40) return;
       if (message.type === 'input') acceptInput(this.match, playerId, message.input);
+      if (message.type === 'team' && setTeam(this.match, playerId, message.team)) this.publish();
     });
     const closed = () => {
       clearTimeout(greetingTimer);
@@ -234,6 +236,12 @@ export class RoomSession {
 
   input(value) {
     this.pendingInput = { ...this.pendingInput, ...value };
+  }
+
+  chooseTeam(team) {
+    if (this.host) {
+      if (setTeam(this.match, this.id, team)) this.publish();
+    } else this.connection?.send({ type: 'team', team });
   }
 
   start() {

@@ -1,17 +1,20 @@
 import { CENTER_LANE, LANE_COUNT } from './match.js';
 export class RunnerControls {
-  constructor(canvas, { onLane, onJump }) {
+  constructor(canvas, { onLane, onJump, onUse }) {
     this.enabled = false;
     this.lane = CENTER_LANE;
     this.jumpNumber = 0;
     this.onLane = onLane;
     this.onJump = onJump;
+    this.onUse = onUse;
+    this.useNumber = 0;
     window.addEventListener('keydown', (event) => {
       if (!this.enabled || event.target.closest('input, textarea, dialog')) return;
       const key = event.key.toLowerCase();
-      if (['a', 'd', 'w', 'arrowleft', 'arrowright', 'arrowup', ' ', 'e'].includes(key))
+      if (['a', 'd', 'w', 'arrowleft', 'arrowright', 'arrowup', ' ', 'e', 'q'].includes(key))
         event.preventDefault();
       if (event.repeat) return;
+      if (key === 'q') this.use();
       if (key === 'a' || key === 'arrowleft') this.move(-1);
       if (key === 'd' || key === 'arrowright') this.move(1);
       if (['w', 'arrowup', ' ', 'e'].includes(key)) this.jump();
@@ -49,8 +52,14 @@ export class RunnerControls {
     this.jumpNumber = Math.max(this.jumpNumber + 1, Date.now());
     this.onJump(this.jumpNumber);
   }
+  use() {
+    if (!this.enabled) return;
+    this.useNumber = Math.max(this.useNumber + 1, Date.now());
+    this.onUse?.(this.useNumber);
+  }
   reset(lane = CENTER_LANE) {
     this.lane = Math.round(lane);
     this.jumpNumber = 0;
+    this.useNumber = 0;
   }
 }
