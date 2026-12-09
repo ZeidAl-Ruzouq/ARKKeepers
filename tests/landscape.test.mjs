@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLandscape } from '../docs/multiplayer/landscape.js';
+import { SCENERY_CLEARANCE } from '../docs/multiplayer/trail.js';
 import {
   buildCourse,
   hazardPose,
@@ -38,7 +39,7 @@ test('trees, tents, and people are outside the road and clear of rocks and each 
     for (let i = 0; i < entities.length; i++) {
       const a = entities[i];
       if (a.type === 'cliff') continue;
-      assert.ok(Math.abs(a.x) - a.radius >= 6.6);
+      assert.ok(Math.abs(a.x) - a.radius >= SCENERY_CLEARANCE - 0.01);
       for (let j = 0; j < entities.length; j++) {
         if (i === j) continue;
         const b = entities[j];

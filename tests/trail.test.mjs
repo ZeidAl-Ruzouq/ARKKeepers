@@ -40,17 +40,21 @@ test('nearby runners block lateral moves, including swaps, until they pass', () 
 });
 test('the starting grid spreads runners across the available paths', () => {
   const m = createMatch(42);
-  for (let i = 0; i < 5; i++) addPlayer(m, String(i), 'Runner ' + i);
+  for (let i = 0; i < 7; i++) addPlayer(m, String(i), 'Runner ' + i);
   startMatch(m);
-  assert.equal(new Set(m.players.map((p) => p.lane)).size, 5);
+  assert.equal(new Set(m.players.map((p) => p.lane)).size, 7);
   assert.ok(m.players.every((p) => p.distance === 0 && p.lane === p.targetLane));
 });
 test('two runners cannot merge into the same empty lane simultaneously', () => {
-  const m = race(), [a,b] = m.players;
-  a.lane = a.targetLane = 0; b.lane = b.targetLane = 2;
-  acceptInput(m, 'a', {lane:1}); acceptInput(m, 'b', {lane:1});
+  const m = race(),
+    [a, b] = m.players;
+  a.lane = a.targetLane = 0;
+  b.lane = b.targetLane = 2;
+  acceptInput(m, 'a', { lane: 1 });
+  acceptInput(m, 'b', { lane: 1 });
   stepMatch(m, 0.4);
-  assert.equal(a.lane,1); assert.equal(b.lane,2);
+  assert.equal(a.lane, 1);
+  assert.equal(b.lane, 2);
 });
 test('a distant request cannot tunnel sideways through another runner', () => {
   const m = race(),
@@ -80,7 +84,7 @@ test('hills are continuous, reproducible, and cycle through seven terrain types'
       previous = p;
     }
     assert.equal(kinds.size, 9); // plain, seven sections, camp
-    assert.ok(trailAt(seed, 1990).minLane === 0 && trailAt(seed, 1990).maxLane === 4);
+    assert.ok(trailAt(seed, 1990).minLane === 0 && trailAt(seed, 1990).maxLane === 6);
   }
 });
 test('closed lanes refuse entry and merge runners back safely before reopening', () => {

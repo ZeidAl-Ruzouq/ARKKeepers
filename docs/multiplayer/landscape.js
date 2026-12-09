@@ -1,3 +1,4 @@
+import { SCENERY_CLEARANCE } from './trail.js?v=7';
 const TYPES = ['canyon', 'oasis', 'terraces', 'wadi'];
 export const REGION_THEMES = {
   canyon: { name: 'Limestone pass', sky: 0xc7d2ce, ground: 0xc9a776, trail: 0xdcb985 },
@@ -73,7 +74,7 @@ export function buildLandscape(seed) {
         radius = footprint[type];
       for (let attempt = 0; attempt < 12; attempt++) {
         const distance = d + (random() - 0.5) * 12;
-        const x = side * (6.7 + radius + random() * 10);
+        const x = side * (SCENERY_CLEARANCE + radius + random() * 10);
         const clear = entities.every(
           (other) =>
             Math.hypot(x - other.x, (distance - other.distance) / 3) > radius + other.radius + 0.75,

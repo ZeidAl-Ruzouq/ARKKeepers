@@ -1,5 +1,5 @@
 import { PixelWorld } from '../game/pixels.js';
-import { trailAt } from './trail.js?v=6';
+import { trailAt } from './trail.js?v=7';
 import {
   buildCourse,
   buildPickups,
@@ -8,7 +8,7 @@ import {
   jumpHeight,
   LANE_COUNT,
   CENTER_LANE,
-} from './match.js?v=6';
+} from './match.js?v=7';
 
 const VIEW = 215;
 const noise = (n) => {
@@ -87,8 +87,14 @@ export class RunWorld extends PixelWorld {
       const band = Math.floor((distance + z) / 11) % 2;
       const trail = trailAt(this.seed || 8675, distance + z);
       this.quad(a, b, -0.56, 0.56, band ? '#a89163' : '#ad9667');
-      this.quad(a, b, -0.5 + trail.left / 5, 0.5 - trail.right / 5, band ? '#d6bd8c' : '#d3ba88');
-      // Five worn footpaths and shallow ruts, without painted road markings.
+      this.quad(
+        a,
+        b,
+        -0.5 + trail.left / LANE_COUNT,
+        0.5 - trail.right / LANE_COUNT,
+        band ? '#d6bd8c' : '#d3ba88',
+      );
+      // Seven worn footpaths and shallow ruts, without painted road markings.
       for (let lane = 0; lane < LANE_COUNT; lane++) {
         if (lane < trail.minLane || lane > trail.maxLane) continue;
         const x = (lane - CENTER_LANE) / LANE_COUNT;

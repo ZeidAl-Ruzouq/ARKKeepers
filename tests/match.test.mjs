@@ -112,16 +112,16 @@ test('room cap and late joining are enforced', () => {
   startMatch(m);
   assert.throws(() => addPlayer(m, 'late', 'Late'), /started/);
 });
-test('five lanes accept both outside edges and reject lanes beyond the track', () => {
+test('seven lanes accept both outside edges and reject lanes beyond the track', () => {
   const m = race();
   m.players[1].distance = 20; // Test track bounds with nobody blocking the crossing.
-  acceptInput(m, 'a', { lane: 4 });
-  stepMatch(m, 0.4);
-  assert.equal(m.players[0].lane, 4);
-  acceptInput(m, 'a', { lane: 5 });
-  assert.equal(m.players[0].targetLane, 4);
-  acceptInput(m, 'a', { lane: 0 });
+  acceptInput(m, 'a', { lane: 6 });
   stepMatch(m, 0.6);
+  assert.equal(m.players[0].lane, 6);
+  acceptInput(m, 'a', { lane: 7 });
+  assert.equal(m.players[0].targetLane, 6);
+  acceptInput(m, 'a', { lane: 0 });
+  stepMatch(m, 0.9);
   assert.equal(m.players[0].lane, 0);
 });
 test('dense courses retain a reachable clear route across many seeds', () => {
@@ -152,6 +152,7 @@ test('a tall cart must be dodged even during a jump', () => {
 test('following the clear corridor avoids every obstacle without jumping', () => {
   for (let seed = 0; seed < 20; seed++) {
     const m = race(seed);
+    m.players[1].connected = false; // Isolate course clearance from runner body blocking.
     for (let tick = 0; tick < 3500 && m.players[0].finishTime === null; tick++) {
       const runner = m.players[0],
         next = m.course[runner.nextObstacle];

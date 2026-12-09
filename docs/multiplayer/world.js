@@ -6,11 +6,13 @@ import {
   jumpHeight,
   TEAMS,
   hazardPose,
+  LANE_COUNT,
+  CENTER_LANE,
   obstacleWidth,
-} from './match.js?v=6';
-import { RunWorld as FlatWorld } from './flat-world.js?v=6';
-import { buildLandscape } from './landscape.js?v=6';
-import { trailAt, groundHeight } from './trail.js?v=6';
+} from './match.js?v=7';
+import { RunWorld as FlatWorld } from './flat-world.js?v=7';
+import { buildLandscape } from './landscape.js?v=7';
+import { trailAt, groundHeight } from './trail.js?v=7';
 const noise = (n) => {
   const v = Math.sin(n * 127.1 + 31.7) * 43758.5453;
   return v - Math.floor(v);
@@ -78,6 +80,7 @@ export class RunWorld {
     this.pickupMeshes = [];
     this.scenery = [];
     this.bursts = [];
+    this.waves = [];
     this.projectiles = [];
     this.seed = null;
     this.round = -1;
@@ -136,14 +139,14 @@ export class RunWorld {
   buildTerrain() {
     // A continuous mesh follows the actual course. Outer paths taper into ravines,
     // then return; this is not a flat road texture sliding under the camera.
-    this.ground = this.mesh(this.scene, new T.PlaneGeometry(230, 140, 60, 110), PALETTE.sand);
+    this.ground = this.mesh(this.scene, new T.PlaneGeometry(230, 200, 60, 140), PALETTE.sand);
     this.ground.geometry.rotateX(-Math.PI / 2);
     this.ground.position.z = -50;
     this.ground.castShadow = false;
     this.trailStrips = [];
-    for (let lane = 0; lane < 5; lane++) {
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
       const geometry = new T.BufferGeometry();
-      geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(110 * 6 * 3), 3));
+      geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(140 * 6 * 3), 3));
       const mesh = this.mesh(this.scene, geometry, lane % 2 ? 0xdac08f : 0xe0c797);
       mesh.castShadow = false;
       mesh.frustumCulled = false;
@@ -206,16 +209,16 @@ export class RunWorld {
     }
     positions.needsUpdate = true;
     geometry.computeVertexNormals();
-    for (let lane = 0; lane < 5; lane++) {
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
       const pos = this.trailStrips[lane].geometry.attributes.position;
       let cursor = 0;
-      for (let i = 0; i < 110; i++) {
+      for (let i = 0; i < 140; i++) {
         const verts = [];
-        for (const offset of [i * 3 - 35, (i + 1) * 3 - 35]) {
+        for (const offset of [i * 3 - 90, (i + 1) * 3 - 90]) {
           const d = this.distance + offset,
             p = trailAt(this.seed, d);
-          const left = Math.max((lane - 2.5) * TRACK, p.leftEdge);
-          const right = Math.max(left, Math.min((lane - 1.5) * TRACK, p.rightEdge));
+          const left = Math.max((lane - CENTER_LANE - 0.32) * TRACK, p.leftEdge);
+          const right = Math.max(left, Math.min((lane - CENTER_LANE + 0.32) * TRACK, p.rightEdge));
           for (const x of [left, right])
             verts.push([x + p.bend, p.height - base + 0.015, -offset / UNIT]);
         }
@@ -469,6 +472,22 @@ export class RunWorld {
       cloud.castShadow = false;
     }
     dustCloud.visible = false;
+    const dizzy = new T.Group();
+    g.add(dizzy);
+    for (let i = 0; i < 3; i++) {
+      const star = this.mesh(
+        dizzy,
+        this.geometry('OctahedronGeometry', [0.12, 0]),
+        0xffd96a,
+        Math.cos((i * Math.PI * 2) / 3) * 0.46,
+        2.5,
+        Math.sin((i * Math.PI * 2) / 3) * 0.46,
+        { emissive: 0xf7ad3b, emissiveIntensity: 1 },
+      );
+      star.scale.set(1, 1, 0.4);
+      star.castShadow = false;
+    }
+    dizzy.visible = false;
     if (small) g.scale.setScalar(0.88);
     g.userData = {
       body,
@@ -480,6 +499,7 @@ export class RunWorld {
       ring,
       trail,
       dustCloud,
+      dizzy,
       variant,
       cheer: false,
     };
@@ -620,18 +640,28 @@ export class RunWorld {
   makeGate() {
     const g = new T.Group();
     for (const side of [-1, 1]) {
-      this.cyl(g, PALETTE.wood, 0.1, 0.13, 4, side * 6.1, 2, 0);
+      this.cyl(g, PALETTE.wood, 0.1, 0.13, 4, side * ((LANE_COUNT * TRACK) / 2 + 0.3), 2, 0);
       for (let k = 0; k < 3; k++) this.rock(g, side * 6.1, k * 0.2, 0, 0.38);
-      const cloth = this.box(g, 0xd8c39a, 0.55, 1.2, 0.045, side * 4.8, 3.35, 0);
+      const cloth = this.box(
+        g,
+        0xd8c39a,
+        0.55,
+        1.2,
+        0.045,
+        side * ((LANE_COUNT * TRACK) / 2 - 1),
+        3.35,
+        0,
+      );
       for (let j = 0; j < 3; j++)
         this.box(g, 0xa58a5c, 0.57, 0.035, 0.05, side * 4.8, 3 + j * 0.25, 0.03);
     }
-    const top = this.cyl(g, PALETTE.woodLight, 0.09, 0.12, 12.6, 0, 4, 0);
+    const top = this.cyl(g, PALETTE.woodLight, 0.09, 0.12, LANE_COUNT * TRACK + 0.8, 0, 4, 0);
     top.rotation.z = Math.PI / 2;
-    for (let j = 0; j < 24; j++) this.rock(g, -5.9 + j * 0.51, 0.04, 0, 0.12);
+    for (let j = 0; j < LANE_COUNT * 5; j++)
+      this.rock(g, (-LANE_COUNT * TRACK) / 2 + j * 0.48, 0.04, 0, 0.12);
     for (let j = 0; j < 5; j++) {
       const tent = this.tent();
-      tent.position.set((j % 2 ? 1 : -1) * 8, 0, -4 - j * 3);
+      tent.position.set((j % 2 ? 1 : -1) * ((LANE_COUNT * TRACK) / 2 + 2), 0, -4 - j * 3);
       g.add(tent);
     }
     return g;
@@ -810,25 +840,45 @@ export class RunWorld {
       this.pickupMeshes.push({ ...item, mesh });
     }
   }
-  burst(x, z, color, count = 12) {
+  burst(x, z, color, count = 12, style = 'spark', y = 1.1) {
+    count = this.reduced ? Math.min(count, 6) : count;
     for (let i = 0; i < count; i++) {
       const mesh = this.mesh(
         this.scene,
-        this.geometry('OctahedronGeometry', [0.055, 0]),
+        style === 'wood'
+          ? this.geometry('BoxGeometry', [0.07, 0.2, 0.045])
+          : this.geometry('OctahedronGeometry', [0.065, 0]),
         color,
         x,
-        1.1,
+        y,
         z,
         { emissive: color, emissiveIntensity: 0.5 },
       );
       this.bursts.push({
         mesh,
         age: 0,
-        vx: (noise(i * 7 + this.lastEvent) - 0.5) * 4,
-        vy: 1.5 + noise(i + 21) * 2,
-        vz: (noise(i + 33) - 0.5) * 3,
+        vx: (noise(i * 7 + this.lastEvent) - 0.5) * (style === 'wood' ? 8 : 5),
+        vy: 1.5 + noise(i + 21) * 4,
+        vz: (noise(i + 33) - 0.5) * 5,
       });
     }
+  }
+  shockwave(position, color, strength = 1) {
+    const mesh = new T.Mesh(
+      this.geometry('RingGeometry', [0.4, 0.53, 32]),
+      new T.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.8,
+        side: T.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.copy(position);
+    mesh.position.y += 0.07;
+    this.scene.add(mesh);
+    this.waves.push({ mesh, age: 0, strength });
   }
   processEvents(state, selfId) {
     for (const e of state?.events || []) {
@@ -836,11 +886,40 @@ export class RunWorld {
       this.lastEvent = e.id;
       const runner = this.runners.get(e.player);
       if (!runner) continue;
-      if (e.type === 'coin') this.burst(runner.position.x, runner.position.z, 0xffd966, 5);
-      if (e.type === 'pickup' || e.type === 'block' || e.type === 'sprint')
-        this.burst(runner.position.x, runner.position.z, 0x9be5df, 28);
-      if (e.type === 'hit' || e.type === 'slowed')
-        this.burst(runner.position.x, runner.position.z, 0xc49c6f, 12);
+      if (e.type === 'coin')
+        this.burst(
+          runner.position.x,
+          runner.position.z,
+          0xffd966,
+          5,
+          'spark',
+          runner.position.y + 1.1,
+        );
+      if (e.type === 'pickup' || e.type === 'block' || e.type === 'sprint') {
+        const color = e.type === 'sprint' ? 0xffd26e : e.type === 'block' ? 0x8acdf5 : 0x9be5df;
+        this.burst(
+          runner.position.x,
+          runner.position.z,
+          color,
+          32,
+          'spark',
+          runner.position.y + 1.1,
+        );
+        this.shockwave(runner.position, color, e.type === 'sprint' ? 1.7 : 1.2);
+      }
+      if (e.type === 'hit' || e.type === 'slowed') {
+        const wood = !['ram', 'herd', 'gust', 'dust', 'puddle', 'gap'].includes(e.kind);
+        this.burst(
+          runner.position.x,
+          runner.position.z,
+          wood ? 0xc29b60 : 0xe0c293,
+          36,
+          wood ? 'wood' : 'spark',
+          runner.position.y + 1.1,
+        );
+        this.shockwave(runner.position, 0xffbf77, 1.8);
+        if (e.player === selfId && !this.reduced) this.shakeUntil = state.clock + 0.3;
+      }
       if (e.type === 'gadget') {
         const target = this.runners.get(e.target);
         if (target) {
@@ -862,9 +941,9 @@ export class RunWorld {
     if (!this.renderer) return;
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = innerWidth < innerHeight ? 66 : 52;
-    this.camera.position.y = innerWidth < innerHeight ? 10 : 6.3;
-    this.camera.position.z = innerWidth < innerHeight ? 17 : 12.8;
+    this.camera.fov = innerWidth < innerHeight ? 76 : 56;
+    this.camera.position.y = innerWidth < innerHeight ? 13 : 8;
+    this.camera.position.z = innerWidth < innerHeight ? 24 : 16;
     this.camera.lookAt(0, 1, -22);
     this.camera.updateProjectionMatrix();
   }
@@ -887,6 +966,7 @@ export class RunWorld {
       this.round = state?.round;
       for (const runner of this.runners.values()) this.scene.remove(runner);
       this.runners.clear();
+      this.shakeUntil = 0;
     }
     const before = this.distance;
     this.distance += (target - this.distance) * Math.min(1, dt * 22);
@@ -913,7 +993,7 @@ export class RunWorld {
       if (!item.mesh.visible) continue;
       const ground = trailAt(this.seed, pose.distance);
       item.mesh.position.set(
-        ((item.row.kind === 'swing' ? item.lane : pose.lane) - 2) * TRACK + ground.bend,
+        ((item.row.kind === 'swing' ? item.lane : pose.lane) - CENTER_LANE) * TRACK + ground.bend,
         ground.height - terrainBase,
         -relative / UNIT,
       );
@@ -943,7 +1023,7 @@ export class RunWorld {
       if (item.mesh.visible) {
         const ground = trailAt(this.seed, item.distance);
         item.mesh.position.set(
-          (item.lane - 2) * TRACK + ground.bend,
+          (item.lane - CENTER_LANE) * TRACK + ground.bend,
           ground.height - terrainBase + 1.2 + Math.sin(time * 3 + item.id * 0.3) * 0.12,
           -relative / UNIT,
         );
@@ -951,7 +1031,7 @@ export class RunWorld {
           const pull = 1 - relative / 30;
           item.mesh.position.x = T.MathUtils.lerp(
             item.mesh.position.x,
-            (self.lane - 2) * TRACK + here.bend,
+            (self.lane - CENTER_LANE) * TRACK + here.bend,
             pull,
           );
           item.mesh.position.y += Math.sin(pull * Math.PI) * 0.7;
@@ -1005,8 +1085,8 @@ export class RunWorld {
             name: '',
             team: 'israelites',
             distance: this.distance,
-            lane: 2,
-            targetLane: 2,
+            lane: CENTER_LANE,
+            targetLane: CENTER_LANE,
             speed: 24,
             jumpStarted: -100,
             finishTime: null,
@@ -1042,7 +1122,7 @@ export class RunWorld {
       );
       const shoulder =
         crowd.length > 1 ? (crowd.indexOf(player) - (crowd.length - 1) / 2) * 0.9 : 0;
-      const x = (player.lane - 2) * TRACK + runnerGround.bend + shoulder;
+      const x = (player.lane - CENTER_LANE) * TRACK + runnerGround.bend + shoulder;
       runner.position.x += (x - runner.position.x) * Math.min(1, dt * 20);
       runner.position.z = z;
       runner.rotation.z = (player.targetLane - player.lane) * -0.08;
@@ -1057,9 +1137,25 @@ export class RunWorld {
       runner.userData.trail.scale.z = 1 + Math.sin(time * 15) * 0.18;
       runner.userData.dustCloud.visible = player.slowUntil > clock || player.stumbleUntil > clock;
       runner.userData.dustCloud.rotation.y = time * 3;
+      runner.userData.dizzy.visible = player.stumbleUntil > clock;
+      runner.userData.dizzy.rotation.y = this.reduced ? 0 : time * 6;
+      if (player.stumbleUntil > clock && !this.reduced)
+        runner.userData.body.rotation.z += Math.sin(time * 23) * 0.16;
       if (player.slowUntil > clock) runner.rotation.z += Math.sin(time * 17) * 0.045;
     }
     this.processEvents(state, selfId);
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wave = this.waves[i];
+      wave.age += dt;
+      wave.mesh.position.z += shift;
+      wave.mesh.scale.setScalar(1 + wave.age * 8 * wave.strength);
+      wave.mesh.material.opacity = Math.max(0, 0.8 * (1 - wave.age / 0.6));
+      if (wave.age > 0.6) {
+        this.scene.remove(wave.mesh);
+        wave.mesh.material.dispose();
+        this.waves.splice(i, 1);
+      }
+    }
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const p = this.bursts[i];
       p.age += dt;
@@ -1086,17 +1182,23 @@ export class RunWorld {
       p.mesh.rotation.z += dt * 7;
       if (t === 1) {
         this.burst(p.target.x, p.target.z, 0xc7a16b, 28);
+        this.shockwave(p.target.clone().add(new T.Vector3(0, -1, 0)), 0xd7b483, 1.5);
         this.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
       }
     }
     if (!this.reduced && self?.boostUntil > clock)
-      this.camera.fov += ((innerWidth < innerHeight ? 71 : 57) - this.camera.fov) * dt * 3;
+      this.camera.fov += ((innerWidth < innerHeight ? 81 : 61) - this.camera.fov) * dt * 3;
     else {
-      const fov = innerWidth < innerHeight ? 66 : 52;
+      const fov = innerWidth < innerHeight ? 76 : 56;
       this.camera.fov += (fov - this.camera.fov) * dt * 3;
     }
     this.camera.updateProjectionMatrix();
+    if (clock < this.shakeUntil) {
+      const power = (this.shakeUntil - clock) / 0.3;
+      this.camera.position.x += Math.sin(time * 91) * 0.09 * power;
+      this.camera.position.y += Math.sin(time * 73) * 0.06 * power;
+    } else this.camera.position.y = innerWidth < innerHeight ? 13 : 8;
     this.renderer.render(this.scene, this.camera);
   }
 }

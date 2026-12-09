@@ -1,5 +1,9 @@
 // Shared by the host and both renderers: a lane never vanishes only on one device.
 export const LANE_WIDTH = 2.35;
+export const LANE_COUNT = 7;
+export const CENTER_LANE = (LANE_COUNT - 1) / 2;
+export const TRAIL_EDGE = (LANE_COUNT * LANE_WIDTH) / 2;
+export const SCENERY_CLEARANCE = TRAIL_EDGE + 0.8;
 const smooth = (x) => {
   x = Math.max(0, Math.min(1, x));
   return x * x * (3 - 2 * x);
@@ -14,8 +18,9 @@ export function trailAt(seed, distance) {
   const taper = active ? smooth(t / 0.18) * smooth((1 - t) / 0.18) : 0;
   const side = (index + (seed >>> 0)) & 1 ? 1 : -1;
   const narrow = ['ridge', 'gorge', 'riverbed'].includes(kind);
-  const left = narrow || (kind === 'hillside' && side < 0) ? taper : 0;
-  const right = narrow || (kind === 'hillside' && side > 0) ? taper : 0;
+  const closing = ['ridge', 'gorge'].includes(kind) ? 2 : 1;
+  const left = narrow || (kind === 'hillside' && side < 0) ? taper * closing : 0;
+  const right = narrow || (kind === 'hillside' && side > 0) ? taper * closing : 0;
   const hill = ['ridge', 'hill', 'terraces', 'hillside'].includes(kind)
     ? 4.8
     : kind === 'gorge'
@@ -33,10 +38,10 @@ export function trailAt(seed, distance) {
     left,
     right,
     taper,
-    minLane: left > 0.72 ? 1 : 0,
-    maxLane: right > 0.72 ? 3 : 4,
-    leftEdge: (-2.5 + left) * LANE_WIDTH,
-    rightEdge: (2.5 - right) * LANE_WIDTH,
+    minLane: Math.floor(left + 0.28),
+    maxLane: LANE_COUNT - 1 - Math.floor(right + 0.28),
+    leftEdge: (-LANE_COUNT / 2 + left) * LANE_WIDTH,
+    rightEdge: (LANE_COUNT / 2 - right) * LANE_WIDTH,
   };
 }
 export function laneOpen(seed, distance, lane) {

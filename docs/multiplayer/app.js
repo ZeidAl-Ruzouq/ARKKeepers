@@ -1,8 +1,9 @@
-import { RoomSession } from './room.js?v=6';
-import { RunWorld } from './world.js?v=6';
-import { RunnerControls } from './controls.js?v=6';
+import { RoomSession } from './room.js?v=7';
+import { RunWorld } from './world.js?v=7';
+import { RunnerControls } from './controls.js?v=7';
 import {
   FINISH_DISTANCE,
+  CENTER_LANE,
   INTRO_SECONDS,
   ROUND_SECONDS,
   rankPlayers,
@@ -10,14 +11,16 @@ import {
   ITEM_NAMES,
   SPRINT_COST,
   DUST_COST,
-} from './match.js?v=6';
-import { JourneyAudio } from '../game/sound.js?v=6';
-import { ArkViewer } from '../ark/ark-viewer.js';
+} from './match.js?v=7';
+import { JourneyAudio } from '../game/sound.js?v=7';
+import { ArkViewer } from '../ark/ark-viewer.js?v=7';
+import { CampEnding, ENDINGS, endingFor } from './ending.js?v=7';
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#world');
 const world = new RunWorld(canvas);
 const sound = new JourneyAudio();
+const endingArt = new CampEnding($('#endingArt'));
 const audioScene = { chapter: 0, sub: 0, dialogue: [], player: { walk: 0 } };
 let session = null,
   state = null,
@@ -173,14 +176,14 @@ function receiveState(next) {
     displayStage();
     if (phase === 'intro') {
       const self = state.players.find((p) => p.id === session.id);
-      controls.reset(self?.targetLane ?? 2);
+      controls.reset(self?.targetLane ?? CENTER_LANE);
       session.input({ lane: controls.lane, jump: 0, use: 0, sprint: 0 });
       $('.race-prompt').textContent = 'Your team · ' + TEAMS[self.team].name;
       $('#worldDescription').textContent =
         'The advance failed. Moses and the Ark stayed in camp. Race back to camp.';
     }
     if (phase === 'playing') {
-      controls.reset(state.players.find((p) => p.id === session.id)?.targetLane ?? 2);
+      controls.reset(state.players.find((p) => p.id === session.id)?.targetLane ?? CENTER_LANE);
       sound.horn();
       canvas.focus({ preventScroll: true });
     }
@@ -204,7 +207,7 @@ function receiveState(next) {
       sound.tone(180, 0.05, 0.12);
     }
     if (event.type === 'hit' || event.type === 'slowed') {
-      sound.noiseHit(0.14, 0.18, 260);
+      sound.impact(['ram', 'herd'].includes(event.kind) ? 'goat' : 'wood');
       $('#impact').classList.remove('flash');
       void $('#impact').offsetWidth;
       $('#impact').classList.add('flash');
@@ -225,11 +228,12 @@ function receiveState(next) {
       toast(ITEM_NAMES[event.kind]);
     }
     if (event.type === 'block') {
+      sound.impact('wood', 0.25, 1.3);
       sound.tone(740, 0.1, 0.25);
       toast('Shield saved you');
     }
     if (event.type === 'gadget') {
-      sound.noiseHit(0.11, 0.16, 1200);
+      sound.impact('wood', 0.28, 1.3);
       toast(ITEM_NAMES[event.kind]);
     }
     if (event.type === 'slowed')
@@ -267,6 +271,13 @@ function renderScoreboard() {
   });
 }
 function prepareEnding() {
+  const ending = endingFor(state.teamWinners),
+    theme = ENDINGS[ending];
+  $('#ending').dataset.theme = ending;
+  $('#resultLabel').textContent = theme.label;
+  $('#endingHebrew').textContent = theme.hebrew;
+  $('#endingEnglish').textContent = theme.english;
+  endingArt.setTheme(ending);
   const self = state.players.find((p) => p.id === session.id);
   const rankings = rankPlayers(state.players);
   $('#resultTitle').textContent =
@@ -304,6 +315,7 @@ function prepareEnding() {
   }
   $('#modelUnavailable').hidden = !!viewer?.available;
   viewer?.reset();
+  viewer?.setTheme(theme);
   viewer?.resize();
   $('#liftCover').setAttribute('aria-pressed', 'false');
   $('#liftCover').textContent = 'Lift cover';
@@ -424,8 +436,10 @@ function frame(now) {
   lastFrame = now;
   const self = state?.players.find((p) => p.id === session?.id);
   controls.enabled = phase === 'playing' && self?.finishTime === null && !$('#menu').open;
-  if (phase === 'finished' && viewer) viewer.render(now / 1000);
-  else world.drawRun(state, session?.id, dt, now / 1000);
+  if (phase === 'finished') {
+    endingArt.render(now / 1000);
+    viewer?.render(now / 1000);
+  } else world.drawRun(state, session?.id, dt, now / 1000);
   if (state && session) {
     audioScene.player.walk = phase === 'playing' && self?.finishTime === null ? self.speed : 0;
     if (phase === 'intro')

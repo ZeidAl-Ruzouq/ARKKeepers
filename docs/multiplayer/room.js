@@ -8,9 +8,9 @@ import {
   acceptInput,
   stepMatch,
   snapshot,
-} from './match.js?v=6';
+} from './match.js?v=7';
 
-const PREFIX = 'arkkeepers-run-6-';
+const PREFIX = 'arkkeepers-run-7-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function roomCode() {
@@ -81,7 +81,7 @@ export class RoomSession {
       const connection = this.peer.connect(PREFIX + this.code, {
         reliable: true,
         serialization: 'json',
-        metadata: { version: 6, id: this.id, name: String(name).slice(0, 18) },
+        metadata: { version: 7, id: this.id, name: String(name).slice(0, 18) },
       });
       this.connection = connection;
       const timeout = setTimeout(
@@ -159,7 +159,7 @@ export class RoomSession {
       const meta = connection.metadata;
       let rejection = '';
       if (
-        meta?.version !== 6 ||
+        meta?.version !== 7 ||
         typeof meta.id !== 'string' ||
         meta.id.length > 80 ||
         meta.id === this.id

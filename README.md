@@ -1,6 +1,6 @@
 # The Arkkeepers — Race to Camp
 
-Two teams. One short, chaotic trail.
+Two teams. Seven lanes. One short, chaotic trail.
 
 Race through an oasis, limestone pass, stone terraces, a dry riverbed, and camp. Dodge charging rams, crossing herds, rolling boulders, swinging timber, and dust gusts. Every room gets a different route.
 
@@ -19,13 +19,14 @@ Swipe sideways and tap to jump. Keyboard: **← / →**, **Space / ↑**, **Q** 
 - **Dates, shields, and wind charms** activate when collected. Pickups are larger, more frequent, and easier to grab from a nearby lane.
 - **Dust jars and slings** briefly slow opponents. Shields and a recovery window prevent repeated attacks.
 
-Original music plays throughout, and everyone can explore the 3D Ark at the end. Keep the host page open. Rooms use PeerJS and WebRTC; some school networks may block connections.
+The waffle track loops while you race. Rams scream, timber hits thump, and impacts kick up splinters, sparks, and ripples. The winners get their own ending: a blue-and-gold dawn camp for the Israelites, a torchlit sunset for the Amalekites, or a shared twilight for a draw. Everyone can explore the 3D Ark at the end. Keep the host page open. Rooms use PeerJS and WebRTC; some school networks may block connections.
 
 ## Inside the repo
 
 - **[docs/multiplayer/](docs/multiplayer/)** — race rules, random teams, coins, items, connections, controls, 3D models, and landscape placement. A canvas fallback supports browsers without WebGL.
 - **[docs/game/](docs/game/)** — music, sound effects, and fallback drawing tools.
 - **[docs/ark/](docs/ark/)** — the Ark viewer. [Download the model](docs/assets/ark.glb).
+- **[docs/assets/audio/](docs/assets/audio/)** — the supplied waffle soundtrack, goat scream, and wooden-hit effect.
 - **[docs/styles/](docs/styles/)** — menus and touch controls.
 - **[docs/vendor/](docs/vendor/)** — locally hosted Three.js and PeerJS, with their licenses.
 - **[scripts/](scripts/)** and **[tests/](tests/)** — local preview, model builder, and game checks.

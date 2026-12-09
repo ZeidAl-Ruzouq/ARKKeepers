@@ -9,14 +9,14 @@
       content="Race your friends back to camp. A short multiplayer runner through the world of the Ark of the Covenant."
     />
     <title>The Arkkeepers — Race to Camp</title>
-    <link rel="stylesheet" href="styles/multiplayer.css?v=6" />
+    <link rel="stylesheet" href="styles/multiplayer.css?v=7" />
   </head>
   <body>
     <main id="game">
       <canvas
         id="world"
         tabindex="0"
-        aria-label="Race trail. Run automatically. Five lanes. Left and right change lanes. Space or up jumps. On phones, swipe sideways and tap to jump."
+        aria-label="Race trail. Run automatically. Seven lanes. Left and right change lanes. Space or up jumps. On phones, swipe sideways and tap to jump."
       ></canvas>
       <section id="home" class="screen home">
         <div class="home-content">
@@ -126,6 +126,7 @@
         </div>
       </section>
       <section id="ending" class="screen ending" hidden>
+        <canvas id="endingArt" aria-hidden="true"></canvas>
         <canvas
           id="ark3d"
           tabindex="0"
@@ -136,6 +137,10 @@
           <h2 id="resultTitle"></h2>
           <p id="personalResult"></p>
           <p id="arrivalText"></p>
+          <div class="ending-story">
+            <p id="endingHebrew" lang="he" dir="rtl"></p>
+            <p id="endingEnglish"></p>
+          </div>
         </div>
         <ol id="standings" class="standings" aria-label="Race results"></ol>
         <div class="result-buttons">
@@ -161,6 +166,6 @@
       <div id="worldDescription" class="sr-only" role="status" aria-live="polite"></div>
     </main>
     <script src="vendor/peerjs.min.js"></script>
-    <script type="module" src="multiplayer/app.js?v=6"></script>
+    <script type="module" src="multiplayer/app.js?v=7"></script>
   </body>
 </html>

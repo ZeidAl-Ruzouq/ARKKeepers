@@ -1,4 +1,9 @@
-// Original instrumental loop: plucked strings, flute, bass, and hand percussion.
+// Local soundtrack and effects supplied for the game. The synth is an offline fallback.
+export const AUDIO_FILES = {
+  music: new URL('../assets/audio/waffle-loop.wav', import.meta.url).href,
+  goat: new URL('../assets/audio/goat-scream.mp3', import.meta.url).href,
+  wood: new URL('../assets/audio/wood-hit.wav', import.meta.url).href,
+};
 const SCALE = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19];
 const MELODY = [
   [4, -1, 6, 4, 3, -1, 2, 3, 4, -1, 7, 6, 4, 3, 2, -1],
@@ -17,6 +22,8 @@ export class JourneyAudio {
     this.gallery = false;
     this.paused = false;
     this.lastStep = 0;
+    this.buffers = new Map();
+    this.sampleTimes = new Map();
   }
   async start() {
     if (!this.enabled) return false;
@@ -42,12 +49,67 @@ export class JourneyAudio {
       }
       await this.context.resume();
       this.ready = this.context.state === 'running';
+      this.loadAssets();
+      this.startMusic();
       if (this.nextNote < this.context.currentTime) this.nextNote = this.context.currentTime + 0.08;
       return this.ready;
     } catch {
       this.ready = false;
       return false;
     }
+  }
+  loadAssets() {
+    if (this.loading) return this.loading;
+    this.loading = Promise.allSettled(
+      Object.entries(AUDIO_FILES).map(async ([kind, url]) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Audio unavailable: ' + kind);
+        this.buffers.set(kind, await this.context.decodeAudioData(await response.arrayBuffer()));
+      }),
+    ).then(() => {
+      this.musicFailed = !this.buffers.has('music');
+      this.startMusic();
+    });
+    return this.loading;
+  }
+  startMusic() {
+    if (
+      this.track ||
+      !this.enabled ||
+      this.context?.state !== 'running' ||
+      !this.buffers.has('music')
+    )
+      return;
+    this.track = this.context.createBufferSource();
+    this.track.buffer = this.buffers.get('music');
+    this.track.loop = true;
+    this.track.connect(this.music);
+    this.track.start();
+  }
+  sample(kind, volume = 0.6, pitch = 1) {
+    const c = this.context,
+      buffer = this.buffers.get(kind);
+    if (!buffer || !this.enabled || c?.state !== 'running') return false;
+    const cooldown = kind === 'goat' ? 0.9 : 0.09;
+    if (c.currentTime - (this.sampleTimes.get(kind) ?? -100) < cooldown) return true;
+    this.sampleTimes.set(kind, c.currentTime);
+    const source = c.createBufferSource(),
+      gain = c.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = pitch;
+    gain.gain.value = volume;
+    source.connect(gain);
+    gain.connect(this.master);
+    source.start();
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    this.duckUntil = c.currentTime + 0.55;
+    return true;
+  }
+  impact(kind = 'wood', volume = 0.6, pitch = 1) {
+    if (!this.sample(kind, volume, pitch)) this.noiseHit(0.14, 0.18, 260);
   }
   async toggle() {
     this.enabled = !this.enabled;
@@ -114,6 +176,7 @@ export class JourneyAudio {
   schedule() {
     const c = this.context;
     if (!c || c.state !== 'running' || !this.enabled) return;
+    if (!this.musicFailed || this.track) return;
     if (this.nextNote < c.currentTime - 0.5) this.nextNote = c.currentTime + 0.05;
     while (this.nextNote < c.currentTime + 0.16) {
       const t = this.nextNote,
@@ -171,7 +234,11 @@ export class JourneyAudio {
     if (!this.context || this.context.state !== 'running') return;
     const t = this.context.currentTime;
     this.master.gain.setTargetAtTime(paused ? 0 : 0.65, t, 0.1);
-    this.music.gain.setTargetAtTime(gallery ? 0.35 : title ? 0.42 : 0.62, t, 0.3);
+    this.music.gain.setTargetAtTime(
+      t < this.duckUntil ? 0.2 : gallery ? 0.32 : title ? 0.4 : 0.55,
+      t,
+      0.12,
+    );
     if (!paused && !gallery && !title && game.player.walk && t - this.lastStep > 0.26) {
       this.noiseHit(0.025, 0.04, 340);
       this.lastStep = t;

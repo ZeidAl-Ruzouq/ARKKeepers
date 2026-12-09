@@ -1,11 +1,10 @@
-import { trailAt, laneOpen, LANE_WIDTH } from './trail.js?v=6';
+import { trailAt, laneOpen, LANE_WIDTH, LANE_COUNT, CENTER_LANE } from './trail.js?v=7';
+export { LANE_COUNT, CENTER_LANE };
 export const INTRO_SECONDS = 4;
 export const ROUND_SECONDS = 120;
 export const FINISH_DISTANCE = 2000;
 export const RUN_SPEED = 24;
 export const MAX_PLAYERS = 8;
-export const LANE_COUNT = 5;
-export const CENTER_LANE = 2;
 export const TEAMS = {
   israelites: { name: 'Israelites', color: '#55b9d1' },
   amalekites: { name: 'Amalekites', color: '#db9360' },
@@ -47,7 +46,10 @@ export function buildCourse(seed) {
     distance < FINISH_DISTANCE - 100;
     distance += 32 + Math.floor(random() * 9)
   ) {
-    safe = Math.max(1, Math.min(3, safe + Math.floor(random() * 3) - 1));
+    safe = Math.max(
+      CENTER_LANE - 1,
+      Math.min(CENTER_LANE + 1, safe + Math.floor(random() * 3) - 1),
+    );
     const blocked = Array.from({ length: LANE_COUNT }, (_, lane) => lane).filter(
       (lane) => lane !== safe && laneOpen(seed, distance, lane),
     );
@@ -146,8 +148,7 @@ export function laneBlocker(match, player, lane) {
       other.finishTime === null &&
       Math.abs(other.distance - player.distance) < 4 &&
       Math.abs(other.lane - player.lane) > 0.35 &&
-      ((direction * (other.lane - player.lane) > 0 &&
-        direction * (other.lane - lane) < 0.65) ||
+      ((direction * (other.lane - player.lane) > 0 && direction * (other.lane - lane) < 0.65) ||
         (direction !== 0 && Math.abs(other.targetLane - lane) < 0.4)),
   );
 }
@@ -328,7 +329,7 @@ export function startMatch(match) {
   match.teamWinners = [];
   match.players.forEach((player, i) => {
     resetRunner(player);
-    player.lane = player.targetLane = [1, 3, 2, 0, 4][i % 5];
+    player.lane = player.targetLane = [2, 4, 3, 1, 5, 0, 6][i % LANE_COUNT];
   });
   event(match, 'start');
   return true;
