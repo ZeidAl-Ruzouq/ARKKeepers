@@ -1,4 +1,4 @@
-import { CENTER_LANE, LANE_COUNT } from './match.js';
+import { CENTER_LANE, LANE_COUNT } from './match.js?v=4';
 export class RunnerControls {
   constructor(canvas, { onLane, onJump, onUse }) {
     this.enabled = false;

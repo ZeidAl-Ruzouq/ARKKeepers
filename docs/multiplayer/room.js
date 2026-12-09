@@ -9,7 +9,7 @@ import {
   acceptInput,
   stepMatch,
   snapshot,
-} from './match.js';
+} from './match.js?v=4';
 
 const PREFIX = 'arkkeepers-run-4-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

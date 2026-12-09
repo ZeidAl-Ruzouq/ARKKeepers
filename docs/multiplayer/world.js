@@ -1,6 +1,6 @@
 import * as T from '../vendor/three/three.module.js';
-import { buildCourse, buildPickups, FINISH_DISTANCE, jumpHeight, TEAMS } from './match.js';
-import { RunWorld as FlatWorld } from './flat-world.js';
+import { buildCourse, buildPickups, FINISH_DISTANCE, jumpHeight, TEAMS } from './match.js?v=4';
+import { RunWorld as FlatWorld } from './flat-world.js?v=4';
 const noise = (n) => {
   const v = Math.sin(n * 127.1 + 31.7) * 43758.5453;
   return v - Math.floor(v);

@@ -6,7 +6,7 @@ import {
   jumpHeight,
   LANE_COUNT,
   CENTER_LANE,
-} from './match.js';
+} from './match.js?v=4';
 
 const VIEW = 215;
 const noise = (n) => {

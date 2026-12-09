@@ -1,6 +1,6 @@
-import { RoomSession } from './room.js';
-import { RunWorld } from './world.js';
-import { RunnerControls } from './controls.js';
+import { RoomSession } from './room.js?v=4';
+import { RunWorld } from './world.js?v=4';
+import { RunnerControls } from './controls.js?v=4';
 import {
   FINISH_DISTANCE,
   INTRO_SECONDS,
@@ -8,8 +8,8 @@ import {
   rankPlayers,
   TEAMS,
   ITEM_NAMES,
-} from './match.js';
-import { JourneyAudio } from '../game/sound.js';
+} from './match.js?v=4';
+import { JourneyAudio } from '../game/sound.js?v=4';
 import { ArkViewer } from '../ark/ark-viewer.js';
 
 const $ = (selector) => document.querySelector(selector);
