@@ -1,3 +1,4 @@
+import { trailAt, laneOpen, LANE_WIDTH } from './trail.js?v=6';
 export const INTRO_SECONDS = 4;
 export const ROUND_SECONDS = 120;
 export const FINISH_DISTANCE = 2000;
@@ -46,9 +47,9 @@ export function buildCourse(seed) {
     distance < FINISH_DISTANCE - 100;
     distance += 32 + Math.floor(random() * 9)
   ) {
-    safe = Math.max(0, Math.min(LANE_COUNT - 1, safe + Math.floor(random() * 3) - 1));
+    safe = Math.max(1, Math.min(3, safe + Math.floor(random() * 3) - 1));
     const blocked = Array.from({ length: LANE_COUNT }, (_, lane) => lane).filter(
-      (lane) => lane !== safe,
+      (lane) => lane !== safe && laneOpen(seed, distance, lane),
     );
     const count = 2 + Math.floor(random() * 2);
     for (let i = blocked.length - 1; i > 0; i--) {
@@ -59,16 +60,38 @@ export function buildCourse(seed) {
     const kinds = moving
       ? ['ram', 'boulder', 'herd', 'swing', 'gust']
       : ['log', 'stones', 'gap', 'jars', 'cart', 'barrier', 'puddle'];
-    const kind = kinds[Math.floor(random() * kinds.length)];
-    const sideLanes =
-      safe < 2
-        ? Array.from({ length: 4 - safe }, (_, i) => safe + 1 + i)
-        : Array.from({ length: safe }, (_, i) => i);
-    const motionLanes = sideLanes.slice(0, Math.min(kind === 'herd' ? 3 : 2, sideLanes.length));
+    let kind = kinds[Math.floor(random() * kinds.length)];
+    const sides = [
+      blocked.filter((l) => l < safe).sort((a, b) => a - b),
+      blocked.filter((l) => l > safe).sort((a, b) => a - b),
+    ];
+    const sideLanes = sides.sort((a, b) => b.length - a.length)[0];
+    let span = 1,
+      lanes = blocked.slice(0, count),
+      motionLanes = null;
+    if (moving) {
+      if (kind === 'swing' && sideLanes.length < 2) kind = 'ram';
+      if (kind === 'swing') {
+        span = 2;
+        lanes = [(sideLanes[0] + sideLanes[1]) / 2];
+        motionLanes = [lanes[0]];
+      } else {
+        motionLanes = sideLanes.slice(0, kind === 'herd' ? 3 : 2);
+        lanes = [motionLanes[0]];
+      }
+    } else if (
+      sideLanes.length >= 2 &&
+      ['log', 'cart', 'gap', 'barrier', 'puddle'].includes(kind) &&
+      random() > 0.25
+    ) {
+      span = sideLanes.length;
+      lanes = [(sideLanes[0] + sideLanes.at(-1)) / 2];
+    }
     rows.push({
       distance,
-      lanes: moving ? [motionLanes[0]] : blocked.slice(0, count),
-      motionLanes: moving ? motionLanes : null,
+      lanes,
+      motionLanes,
+      span,
       phase: random() * Math.PI * 2,
       safeLane: safe,
       kind,
@@ -87,7 +110,7 @@ export function hazardPose(row, lane, clock) {
   return {
     lane:
       row.kind === 'swing'
-        ? lane + 0.32 * Math.sin(t)
+        ? lane + ((((row.span || 2) * LANE_WIDTH) / 2 - 0.85) / LANE_WIDTH) * Math.sin(t)
         : moving
           ? min + (max - min) * (0.5 + 0.5 * Math.sin(t * 0.7))
           : lane,
@@ -96,6 +119,44 @@ export function hazardPose(row, lane, clock) {
       (row.kind === 'ram' ? -7 * Math.sin(t) : row.kind === 'boulder' ? 4 * Math.sin(t * 0.8) : 0),
     phase: t,
   };
+}
+export function obstacleWidth(row) {
+  if (row.kind === 'swing') return 1.3;
+  const widths = {
+    log: 1.8,
+    stones: 1.6,
+    gap: 1.8,
+    jars: 1.7,
+    cart: 1.9,
+    barrier: 1.8,
+    puddle: 1.8,
+    ram: 1.6,
+    herd: 2.1,
+    boulder: 1.8,
+    gust: 1.7,
+  };
+  return row.span > 1 ? row.span * LANE_WIDTH - 0.45 : widths[row.kind] || 1.8;
+}
+export function laneBlocker(match, player, lane) {
+  const direction = Math.sign(lane - player.lane);
+  return match.players.find(
+    (other) =>
+      other.id !== player.id &&
+      other.connected &&
+      other.finishTime === null &&
+      Math.abs(other.distance - player.distance) < 4 &&
+      Math.abs(other.lane - player.lane) > 0.35 &&
+      ((direction * (other.lane - player.lane) > 0 &&
+        direction * (other.lane - lane) < 0.65) ||
+        (direction !== 0 && Math.abs(other.targetLane - lane) < 0.4)),
+  );
+}
+function rejectLane(match, player, now, reason) {
+  player.targetLane = Math.round(player.lane);
+  if (now > (player.laneNoticeAt ?? -100) + 0.65) {
+    player.laneNoticeAt = now;
+    event(match, 'laneBlocked', player, { reason, lane: player.targetLane });
+  }
 }
 export function buildPickups(seed) {
   const course = buildCourse(seed),
@@ -202,6 +263,7 @@ function resetRunner(player) {
     sprintReadyAt: 0,
     gadgetCharges: 0,
     checkedHazards: new Set(),
+    laneNoticeAt: -100,
     nextPickup: 0,
     useNumber: 0,
     gadget: null,
@@ -264,7 +326,10 @@ export function startMatch(match) {
   match.firstFinishAt = null;
   match.winners = [];
   match.teamWinners = [];
-  for (const player of match.players) resetRunner(player);
+  match.players.forEach((player, i) => {
+    resetRunner(player);
+    player.lane = player.targetLane = [1, 3, 2, 0, 4][i % 5];
+  });
   event(match, 'start');
   return true;
 }
@@ -300,8 +365,13 @@ export function acceptInput(match, id, input) {
     typeof input !== 'object'
   )
     return;
-  if (Number.isInteger(input.lane) && input.lane >= 0 && input.lane < LANE_COUNT)
-    player.targetLane = input.lane;
+  if (Number.isInteger(input.lane) && input.lane >= 0 && input.lane < LANE_COUNT) {
+    if (!laneOpen(match.seed, player.distance + 5, input.lane))
+      rejectLane(match, player, match.clock, 'edge');
+    else if (laneBlocker(match, player, input.lane))
+      rejectLane(match, player, match.clock, 'runner');
+    else player.targetLane = input.lane;
+  }
   if (Number.isSafeInteger(input.jump) && input.jump > player.jumpNumber) {
     player.jumpNumber = input.jump;
     if (match.clock >= player.readyAt && match.clock >= player.stumbleUntil) {
@@ -388,6 +458,18 @@ export function rankPlayers(players) {
 
 function advanceRunner(match, player, dt, now) {
   if (player.finishTime !== null) return;
+  const trail = trailAt(match.seed, player.distance + 4);
+  if (player.targetLane < trail.minLane || player.targetLane > trail.maxLane) {
+    player.targetLane = Math.max(trail.minLane, Math.min(trail.maxLane, player.targetLane));
+    event(match, 'laneBlocked', player, { reason: 'edge', lane: player.targetLane });
+  }
+  // Keep a narrowing trail recoverable even if a crowd occupies its merge lane.
+  if (
+    player.lane >= trail.minLane &&
+    player.lane <= trail.maxLane &&
+    laneBlocker(match, player, player.targetLane)
+  )
+    rejectLane(match, player, now, 'runner');
   const direction = Math.sign(player.targetLane - player.lane);
   player.lane += direction * Math.min(Math.abs(player.targetLane - player.lane), dt * 7.5);
   const speed =
@@ -413,7 +495,8 @@ function advanceRunner(match, player, dt, now) {
         pose = hazardPose(row, lane, now);
       if (before >= previous.distance || player.distance < pose.distance) continue;
       player.checkedHazards.add(key);
-      const blocked = Math.abs(player.lane - pose.lane) < (row.kind === 'herd' ? 0.65 : 0.48);
+      const blocked =
+        Math.abs(player.lane - pose.lane) < obstacleWidth(row) / (2 * LANE_WIDTH) + 0.16;
       if (
         blocked &&
         (row.jumpable === false || jumpHeight(player, now) < 0.32) &&

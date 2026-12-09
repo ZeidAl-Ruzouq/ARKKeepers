@@ -71,6 +71,7 @@ test('a charging ram collides at its moving position and cannot repeatedly hit t
   startMatch(m);
   stepMatch(m, INTRO_SECONDS);
   m.pickups = [];
+  m.players[0].lane = m.players[0].targetLane = 2;
   m.course = [
     { distance: 14, lanes: [2], motionLanes: [2], phase: 0, kind: 'ram', jumpable: false },
   ];

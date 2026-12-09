@@ -1,6 +1,6 @@
-import { RoomSession } from './room.js?v=5';
-import { RunWorld } from './world.js?v=5';
-import { RunnerControls } from './controls.js?v=5';
+import { RoomSession } from './room.js?v=6';
+import { RunWorld } from './world.js?v=6';
+import { RunnerControls } from './controls.js?v=6';
 import {
   FINISH_DISTANCE,
   INTRO_SECONDS,
@@ -10,8 +10,8 @@ import {
   ITEM_NAMES,
   SPRINT_COST,
   DUST_COST,
-} from './match.js?v=5';
-import { JourneyAudio } from '../game/sound.js?v=5';
+} from './match.js?v=6';
+import { JourneyAudio } from '../game/sound.js?v=6';
 import { ArkViewer } from '../ark/ark-viewer.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -67,6 +67,7 @@ function displayStage() {
   $('#runControls').hidden = phase !== 'playing';
   $('#teamRace').hidden = phase !== 'playing';
   $('#buffs').hidden = phase !== 'playing';
+  $('#scoreboard').hidden = phase !== 'playing';
   if (phase !== 'playing') $('#finishNotice').hidden = true;
 }
 function showHome(message = '') {
@@ -190,11 +191,18 @@ function receiveState(next) {
     }
   }
   if (phase === 'lobby') renderLobby();
+  if (phase === 'playing') renderScoreboard();
   for (const event of next.events || []) {
     if (event.id <= lastEvent) continue;
     lastEvent = event.id;
     if (event.type === 'finish') sound.horn(true);
     if (event.player !== session.id) continue;
+    if (event.type === 'laneBlocked') {
+      controls.lane = event.lane;
+      session.input({ lane: event.lane });
+      toast(event.reason === 'runner' ? 'Path blocked!' : 'Trail narrows');
+      sound.tone(180, 0.05, 0.12);
+    }
     if (event.type === 'hit' || event.type === 'slowed') {
       sound.noiseHit(0.14, 0.18, 260);
       $('#impact').classList.remove('flash');
@@ -229,6 +237,34 @@ function receiveState(next) {
     if (event.type === 'jump') sound.tone(330, 0.08, 0.2);
     if (event.type === 'finishRunner') sound.tone(587.33, 0.13, 0.6);
   }
+}
+let scoreboardKey = '';
+function renderScoreboard() {
+  const ranked = rankPlayers(state.players.filter((p) => p.connected));
+  const key = ranked
+    .map((p) => p.id + ':' + Math.round(p.distance / 10) + ':' + p.finishTime)
+    .join('|');
+  if (key === scoreboardKey) return;
+  scoreboardKey = key;
+  const board = $('#scoreboard');
+  board.replaceChildren();
+  ranked.forEach((player, i) => {
+    const row = document.createElement('li');
+    row.classList.toggle('own-runner', player.id === session.id);
+    row.classList.toggle('lower-place', i >= 4 && player.id !== session.id);
+    row.style.setProperty('--team-color', TEAMS[player.team].color);
+    const rank = document.createElement('span');
+    rank.textContent = i + 1;
+    const name = document.createElement('span');
+    name.textContent = player.name;
+    const score = document.createElement('span');
+    score.textContent =
+      player.finishTime !== null
+        ? finishLabel(player.finishTime)
+        : Math.max(0, Math.ceil(FINISH_DISTANCE - player.distance)) + 'm';
+    row.append(rank, name, score);
+    board.append(row);
+  });
 }
 function prepareEnding() {
   const self = state.players.find((p) => p.id === session.id);

@@ -22,6 +22,7 @@ function race(count = 2) {
   for (let i = 0; i < count; i++) addPlayer(m, String(i), 'Runner ' + i);
   startMatch(m);
   stepMatch(m, INTRO_SECONDS);
+  for (const p of m.players) p.lane = p.targetLane = 2; // Controlled pickup fixtures.
   m.course = [];
   m.pickups = [];
   return m;

@@ -6,9 +6,11 @@ import {
   jumpHeight,
   TEAMS,
   hazardPose,
-} from './match.js?v=5';
-import { RunWorld as FlatWorld } from './flat-world.js?v=5';
-import { buildLandscape } from './landscape.js?v=5';
+  obstacleWidth,
+} from './match.js?v=6';
+import { RunWorld as FlatWorld } from './flat-world.js?v=6';
+import { buildLandscape } from './landscape.js?v=6';
+import { trailAt, groundHeight } from './trail.js?v=6';
 const noise = (n) => {
   const v = Math.sin(n * 127.1 + 31.7) * 43758.5453;
   return v - Math.floor(v);
@@ -132,14 +134,26 @@ export class RunWorld {
     return m;
   }
   buildTerrain() {
-    this.ground = this.box(this.scene, PALETTE.sand, 230, 0.3, 230, 0, -0.2, -60);
-    const route = this.box(this.scene, 0xdcb985, 12, 0.035, 180, 0, -0.025, -60);
-    this.route = route;
-    route.receiveShadow = true;
-    for (let lane = -2; lane <= 2; lane++) {
-      this.box(this.scene, 0xe0bf8b, 1.18, 0.018, 180, lane * TRACK, -0.002, -60);
-      this.box(this.scene, 0xc8a675, 0.035, 0.022, 180, lane * TRACK - 0.69, 0.005, -60);
-      this.box(this.scene, 0xc8a675, 0.035, 0.022, 180, lane * TRACK + 0.69, 0.005, -60);
+    // A continuous mesh follows the actual course. Outer paths taper into ravines,
+    // then return; this is not a flat road texture sliding under the camera.
+    this.ground = this.mesh(this.scene, new T.PlaneGeometry(230, 140, 60, 110), PALETTE.sand);
+    this.ground.geometry.rotateX(-Math.PI / 2);
+    this.ground.position.z = -50;
+    this.ground.castShadow = false;
+    this.trailStrips = [];
+    for (let lane = 0; lane < 5; lane++) {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(110 * 6 * 3), 3));
+      const mesh = this.mesh(this.scene, geometry, lane % 2 ? 0xdac08f : 0xe0c797);
+      mesh.castShadow = false;
+      mesh.frustumCulled = false;
+      this.trailStrips.push(mesh);
+    }
+    this.route = this.trailStrips[0];
+    this.edgeStones = [];
+    for (let i = 0; i < 56; i++) {
+      const stone = this.rock(this.scene, 0, 0, 0, 0.19);
+      this.edgeStones.push(stone);
     }
     // Faceted limestone cliffs and distant mountain silhouettes.
     for (const side of [-1, 1]) {
@@ -177,6 +191,55 @@ export class RunWorld {
       );
       this.pebbles.push({ mesh: stone, base: noise(i + 14) * 300 });
     }
+  }
+  updateTerrain() {
+    const base = trailAt(this.seed, this.distance).height;
+    const geometry = this.ground.geometry,
+      positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      const d = this.distance - (positions.getZ(i) - 50) * UNIT;
+      const profile = trailAt(this.seed, d);
+      positions.setY(
+        i,
+        groundHeight(this.seed, d, positions.getX(i) - profile.bend) - base - 0.045,
+      );
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    for (let lane = 0; lane < 5; lane++) {
+      const pos = this.trailStrips[lane].geometry.attributes.position;
+      let cursor = 0;
+      for (let i = 0; i < 110; i++) {
+        const verts = [];
+        for (const offset of [i * 3 - 35, (i + 1) * 3 - 35]) {
+          const d = this.distance + offset,
+            p = trailAt(this.seed, d);
+          const left = Math.max((lane - 2.5) * TRACK, p.leftEdge);
+          const right = Math.max(left, Math.min((lane - 1.5) * TRACK, p.rightEdge));
+          for (const x of [left, right])
+            verts.push([x + p.bend, p.height - base + 0.015, -offset / UNIT]);
+        }
+        for (const v of [0, 1, 2, 1, 3, 2]) {
+          pos.setXYZ(cursor++, ...verts[v]);
+        }
+      }
+      pos.needsUpdate = true;
+      this.trailStrips[lane].geometry.computeVertexNormals();
+    }
+    for (let i = 0; i < this.edgeStones.length; i++) {
+      const d = Math.floor(this.distance / 12) * 12 + Math.floor(i / 2) * 12 - 12;
+      const p = trailAt(this.seed, d),
+        side = i % 2 ? 1 : -1;
+      const narrowing = side < 0 ? p.left : p.right;
+      const stone = this.edgeStones[i];
+      stone.visible = narrowing > 0.08;
+      stone.position.set(
+        p.bend + (side < 0 ? p.leftEdge - 0.2 : p.rightEdge + 0.2),
+        p.height - base + 0.08,
+        -(d - this.distance) / UNIT,
+      );
+    }
+    return base;
   }
   palm() {
     const g = new T.Group();
@@ -573,7 +636,7 @@ export class RunWorld {
     }
     return g;
   }
-  obstacle(kind) {
+  obstacle(kind, span = 1) {
     const g = new T.Group();
     if (kind === 'ram' || kind === 'herd') {
       const animals = [];
@@ -595,14 +658,16 @@ export class RunWorld {
       const stone = this.rock(g, 0, 0.62, 0, 0.9);
       g.userData.rolling = stone;
     } else if (kind === 'swing') {
-      for (const side of [-1, 1]) this.cyl(g, 0x806345, 0.08, 0.11, 2.6, side * 0.85, 1.3, 0);
-      const beam = this.cyl(g, 0x9c784a, 0.07, 0.09, 2, 0, 2.6, 0);
+      const opening = Math.max(2, span) * TRACK;
+      for (const side of [-1, 1])
+        this.cyl(g, 0x806345, 0.12, 0.16, 4.2, (side * opening) / 2, 2.1, 0);
+      const beam = this.cyl(g, 0x9c784a, 0.11, 0.14, opening + 0.4, 0, 4.2, 0);
       beam.rotation.z = Math.PI / 2;
       const pivot = new T.Group();
-      pivot.position.y = 2.55;
+      pivot.position.y = 4;
       g.add(pivot);
-      for (const side of [-1, 1]) this.cyl(pivot, 0xc1aa7b, 0.018, 0.018, 1.8, side * 0.4, -0.9, 0);
-      const log = this.cyl(pivot, 0xa77e4e, 0.2, 0.23, 1.5, 0, -1.8, 0);
+      for (const side of [-1, 1]) this.cyl(pivot, 0xc1aa7b, 0.025, 0.025, 3.2, side * 0.4, -1.6, 0);
+      const log = this.cyl(pivot, 0xa77e4e, 0.2, 0.23, 1.3, 0, -3.2, 0);
       log.rotation.z = Math.PI / 2;
       g.userData.swing = pivot;
     } else if (kind === 'gust') {
@@ -733,7 +798,9 @@ export class RunWorld {
     this.pickupMeshes = [];
     for (const row of buildCourse(this.seed))
       for (const lane of row.lanes) {
-        const mesh = this.obstacle(row.kind);
+        const mesh = this.obstacle(row.kind, row.span);
+        if (row.kind !== 'swing')
+          mesh.scale.x = obstacleWidth(row) / obstacleWidth({ kind: row.kind });
         this.scene.add(mesh);
         this.obstacles.push({ mesh, row, distance: row.distance, lane });
       }
@@ -830,14 +897,24 @@ export class RunWorld {
       this.clearCourse();
       this.buildScenery();
     }
+    const terrainBase = this.updateTerrain();
+    const here = trailAt(this.seed, this.distance);
+    const ahead = trailAt(this.seed, this.distance + 55);
+    this.camera.position.x += (here.bend - this.camera.position.x) * Math.min(1, dt * 4);
+    this.camera.lookAt(
+      ahead.bend,
+      1 + (ahead.height - terrainBase) * 0.65,
+      innerWidth < innerHeight ? -11 : -16,
+    );
     for (const item of this.obstacles) {
       const pose = hazardPose(item.row, item.lane, clock),
         relative = pose.distance - this.distance;
       item.mesh.visible = relative > -14 && relative < VIEW;
       if (!item.mesh.visible) continue;
+      const ground = trailAt(this.seed, pose.distance);
       item.mesh.position.set(
-        ((item.row.kind === 'swing' ? item.lane : pose.lane) - 2) * TRACK,
-        0,
+        ((item.row.kind === 'swing' ? item.lane : pose.lane) - 2) * TRACK + ground.bend,
+        ground.height - terrainBase,
         -relative / UNIT,
       );
       if (item.mesh.userData.animals) {
@@ -854,7 +931,7 @@ export class RunWorld {
         item.mesh.userData.rolling.rotation.z = clock * 0.6;
       }
       if (item.mesh.userData.swing)
-        item.mesh.userData.swing.rotation.z = Math.sin(pose.phase) * 0.45;
+        item.mesh.userData.swing.rotation.z = Math.asin(((pose.lane - item.lane) * TRACK) / 3.2);
       if (item.row.kind === 'gust') item.mesh.rotation.y = clock * 2;
     }
     for (const item of this.pickupMeshes) {
@@ -864,16 +941,17 @@ export class RunWorld {
         relative < VIEW &&
         (self?.nextPickup == null || item.id >= self.nextPickup);
       if (item.mesh.visible) {
+        const ground = trailAt(this.seed, item.distance);
         item.mesh.position.set(
-          (item.lane - 2) * TRACK,
-          1.2 + Math.sin(time * 3 + item.id * 0.3) * 0.12,
+          (item.lane - 2) * TRACK + ground.bend,
+          ground.height - terrainBase + 1.2 + Math.sin(time * 3 + item.id * 0.3) * 0.12,
           -relative / UNIT,
         );
         if (item.kind === 'coin' && self?.magnetUntil > clock && relative < 30 && relative > 0) {
           const pull = 1 - relative / 30;
           item.mesh.position.x = T.MathUtils.lerp(
             item.mesh.position.x,
-            (self.lane - 2) * TRACK,
+            (self.lane - 2) * TRACK + here.bend,
             pull,
           );
           item.mesh.position.y += Math.sin(pull * Math.PI) * 0.7;
@@ -885,12 +963,17 @@ export class RunWorld {
       }
     }
     this.gate.position.z = -(FINISH_DISTANCE - this.distance) / UNIT;
+    this.gate.position.y = -terrainBase;
     this.gate.visible = this.gate.position.z < 8 && this.gate.position.z > -100;
     for (const item of this.scenery) {
       const relative = item.spec.distance - this.distance;
       item.group.visible = relative > -30 && relative < VIEW + 40;
       if (!item.group.visible) continue;
       item.group.position.z = -relative / UNIT;
+      const landscapeGround = trailAt(this.seed, item.spec.distance);
+      item.group.position.x = item.spec.x + landscapeGround.bend;
+      item.group.position.y =
+        groundHeight(this.seed, item.spec.distance, item.spec.x) - terrainBase;
       for (const person of item.people)
         this.animateCharacter(person, time, 0, 0, item.spec.region === 'camp');
     }
@@ -901,10 +984,18 @@ export class RunWorld {
       this.scene.fog.color.copy(this.scene.background);
       this.ground.material.color.lerp(new T.Color(region.ground), Math.min(1, dt * 2));
       this.route.material.color.lerp(new T.Color(region.trail), Math.min(1, dt * 2));
+      for (const [i, strip] of this.trailStrips.entries())
+        strip.material.color.lerp(
+          new T.Color(region.trail).multiplyScalar(i % 2 ? 0.96 : 1.025),
+          Math.min(1, dt * 2),
+        );
     }
     for (const item of this.pebbles) {
       const d = (((item.base - this.distance) % 300) + 300) % 300;
       item.mesh.position.z = -d / UNIT + 5;
+      item.mesh.position.y =
+        groundHeight(this.seed, this.distance + d - 15, item.mesh.position.x - here.bend) -
+        terrainBase;
     }
     const shown = state
       ? players
@@ -945,11 +1036,18 @@ export class RunWorld {
         z < 12 && z > -95 && (player.finishTime === null || player === focus || !state);
       const slot = shown.indexOf(player) % 3;
       if (runner.userData.label) runner.userData.label.position.y = 2.8 + slot * 0.5;
-      const x = (player.lane - 2) * TRACK + (slot - 1) * 0.72;
+      const runnerGround = trailAt(this.seed, player.distance);
+      const crowd = shown.filter(
+        (p) => Math.abs(p.lane - player.lane) < 0.2 && Math.abs(p.distance - player.distance) < 1.2,
+      );
+      const shoulder =
+        crowd.length > 1 ? (crowd.indexOf(player) - (crowd.length - 1) / 2) * 0.9 : 0;
+      const x = (player.lane - 2) * TRACK + runnerGround.bend + shoulder;
       runner.position.x += (x - runner.position.x) * Math.min(1, dt * 20);
       runner.position.z = z;
       runner.rotation.z = (player.targetLane - player.lane) * -0.08;
       this.animateCharacter(runner, time, player.speed, jumpHeight(player, clock) * 1.6);
+      runner.position.y = runnerGround.height - terrainBase;
       runner.userData.shield.visible = player.shieldUntil > clock;
       runner.userData.ring.visible = player.boostUntil > clock || player.magnetUntil > clock;
       runner.userData.ring.rotation.z = time * 2;

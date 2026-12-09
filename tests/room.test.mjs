@@ -96,9 +96,9 @@ test('separate clients join a host, synchronize the race and input, and receive 
     assert.equal(host.start(), true);
     host.match.phase = 'playing';
     host.match.phaseAt = host.match.clock;
-    guest.connection.send({ type: 'input', input: { lane: 0, jump: 1 } });
+    guest.connection.send({ type: 'input', input: { lane: 4, jump: 1 } });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(host.match.players[1].targetLane, 0);
+    assert.equal(host.match.players[1].targetLane, 4);
     host.match.phase = 'finished';
     host.match.winners = [guest.id];
     host.publish();

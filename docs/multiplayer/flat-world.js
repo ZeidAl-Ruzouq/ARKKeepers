@@ -1,4 +1,5 @@
 import { PixelWorld } from '../game/pixels.js';
+import { trailAt } from './trail.js?v=6';
 import {
   buildCourse,
   buildPickups,
@@ -7,7 +8,7 @@ import {
   jumpHeight,
   LANE_COUNT,
   CENTER_LANE,
-} from './match.js?v=5';
+} from './match.js?v=6';
 
 const VIEW = 215;
 const noise = (n) => {
@@ -40,7 +41,13 @@ export class RunWorld extends PixelWorld {
       (Math.sin((distance + z) / 460) - Math.sin(distance / 460)) * this.width * 0.15 * near;
     return {
       x: this.width / 2 + bend + ((lane - CENTER_LANE) * this.roadWidth * scale) / LANE_COUNT,
-      y: this.height * 0.28 + this.height * 0.59 * depth,
+      y:
+        this.height * 0.28 +
+        this.height * 0.59 * depth -
+        (trailAt(this.seed || 8675, distance + z).height -
+          trailAt(this.seed || 8675, distance).height) *
+          14 *
+          scale,
       scale,
       width: this.roadWidth * scale,
     };
@@ -78,10 +85,12 @@ export class RunWorld extends PixelWorld {
       const a = this.project(z, CENTER_LANE, distance),
         b = this.project(z - 4, CENTER_LANE, distance);
       const band = Math.floor((distance + z) / 11) % 2;
+      const trail = trailAt(this.seed || 8675, distance + z);
       this.quad(a, b, -0.56, 0.56, band ? '#a89163' : '#ad9667');
-      this.quad(a, b, -0.5, 0.5, band ? '#d6bd8c' : '#d3ba88');
+      this.quad(a, b, -0.5 + trail.left / 5, 0.5 - trail.right / 5, band ? '#d6bd8c' : '#d3ba88');
       // Five worn footpaths and shallow ruts, without painted road markings.
       for (let lane = 0; lane < LANE_COUNT; lane++) {
+        if (lane < trail.minLane || lane > trail.maxLane) continue;
         const x = (lane - CENTER_LANE) / LANE_COUNT;
         this.quad(a, b, x - 0.066, x + 0.066, band ? '#d9c294' : '#d6bd8e');
         this.quad(a, b, x - 0.081, x - 0.076, '#b79b6a55');
@@ -185,7 +194,10 @@ export class RunWorld extends PixelWorld {
         const pose = hazardPose(row, lane, clock);
         const z = pose.distance - distance + 10;
         if (z < -9 || z > VIEW) continue;
-        layers.push({ z, draw: () => this.obstacle(row.kind, z, pose.lane, distance, time) });
+        layers.push({
+          z,
+          draw: () => this.obstacle(row.kind, z, pose.lane, distance, time, row.span || 1),
+        });
       }
     const finishZ = FINISH_DISTANCE - distance + 10;
     if (finishZ < VIEW)
@@ -474,10 +486,10 @@ export class RunWorld extends PixelWorld {
     this.rect(-6, -9, 13, 2, '#8b593d');
     this.c.restore();
   }
-  obstacle(kind, z, lane, distance, time) {
+  obstacle(kind, z, lane, distance, time, span = 1) {
     const c = this.c,
       p = this.project(z, lane, distance),
-      w = (p.width / LANE_COUNT) * 0.73;
+      w = (p.width / LANE_COUNT) * (span - 0.22);
     if (kind === 'gap' || kind === 'puddle') {
       this.poly(
         [

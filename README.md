@@ -4,6 +4,8 @@ Two teams. One short, chaotic trail.
 
 Race through an oasis, limestone pass, stone terraces, a dry riverbed, and camp. Dodge charging rams, crossing herds, rolling boulders, swinging timber, and dust gusts. Every room gets a different route.
 
+The trail climbs hills, bends around gorges, and narrows before opening out again. Timber swings sweep across a proper two-lane opening, big obstacles cover multiple lanes, and nearby runners can block your sideways move. A small live scoreboard shows who is ahead.
+
 **[Play The Arkkeepers](https://zeidal-ruzouq.github.io/ARKKeepers/)**
 
 ## Get racing

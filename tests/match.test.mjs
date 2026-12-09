@@ -20,6 +20,7 @@ function race(seed = 42) {
   addPlayer(m, 'b', 'Caleb');
   assert.equal(startMatch(m), true);
   stepMatch(m, INTRO_SECONDS);
+  for (const p of m.players) p.lane = p.targetLane = 2; // Controlled collision fixtures.
   return m;
 }
 test('seeded course is identical for everyone and always has a safe lane', () => {
@@ -113,6 +114,7 @@ test('room cap and late joining are enforced', () => {
 });
 test('five lanes accept both outside edges and reject lanes beyond the track', () => {
   const m = race();
+  m.players[1].distance = 20; // Test track bounds with nobody blocking the crossing.
   acceptInput(m, 'a', { lane: 4 });
   stepMatch(m, 0.4);
   assert.equal(m.players[0].lane, 4);
