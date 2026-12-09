@@ -2,11 +2,12 @@ import { PixelWorld } from '../game/pixels.js';
 import {
   buildCourse,
   buildPickups,
+  hazardPose,
   FINISH_DISTANCE,
   jumpHeight,
   LANE_COUNT,
   CENTER_LANE,
-} from './match.js?v=4';
+} from './match.js?v=5';
 
 const VIEW = 215;
 const noise = (n) => {
@@ -69,6 +70,7 @@ export class RunWorld extends PixelWorld {
     if (state?.seed !== this.seed || !this.course.length) {
       this.seed = state?.seed;
       this.course = buildCourse(state?.seed ?? 8675);
+      this.pickups = buildPickups(state?.seed ?? 8675);
     }
     this.roadWidth = Math.min(this.width * 0.96, this.height * 1.8);
     this.backdrop(distance, time);
@@ -178,12 +180,13 @@ export class RunWorld extends PixelWorld {
         },
       });
     }
-    for (const row of this.course) {
-      const z = row.distance - distance + 10;
-      if (z < -9 || z > VIEW) continue;
-      for (const lane of row.lanes)
-        layers.push({ z, draw: () => this.obstacle(row.kind, z, lane, distance, time) });
-    }
+    for (const row of this.course)
+      for (const lane of row.lanes) {
+        const pose = hazardPose(row, lane, clock);
+        const z = pose.distance - distance + 10;
+        if (z < -9 || z > VIEW) continue;
+        layers.push({ z, draw: () => this.obstacle(row.kind, z, pose.lane, distance, time) });
+      }
     const finishZ = FINISH_DISTANCE - distance + 10;
     if (finishZ < VIEW)
       layers.push({ z: finishZ, draw: () => this.finish(finishZ, distance, time) });
@@ -511,7 +514,42 @@ export class RunWorld extends PixelWorld {
     c.scale(s, s);
     const length = w / s;
     this.shadow(0, 2, length + 6, 7);
-    if (kind === 'log') {
+    if (kind === 'ram' || kind === 'herd') {
+      this.goat(time * 5);
+      if (kind === 'ram')
+        this.path(
+          [
+            [14, -28],
+            [9, -33],
+            [7, -27],
+            [13, -25],
+          ],
+          2,
+          '#766145',
+        );
+      if (kind === 'herd') {
+        c.translate(12, -5);
+        this.goat(time * 5 + 2);
+      }
+    } else if (kind === 'boulder') {
+      this.rock(-12, -23, 26, 25);
+    } else if (kind === 'swing') {
+      this.path(
+        [
+          [-12, -45],
+          [-12, -13],
+          [12, -13],
+          [12, -45],
+        ],
+        2,
+        '#8b7350',
+      );
+      this.rect(-18, -17, 36, 12, '#a07b4d');
+    } else if (kind === 'gust') {
+      c.globalAlpha = 0.5;
+      for (let j = 0; j < 8; j++)
+        this.rect(Math.sin(time * 4 + j) * 15, -8 - j * 4, 8, 5, '#c8b38a');
+    } else if (kind === 'log') {
       this.rect(-length / 2, -12, length, 12, '#795437');
       this.rect(-length / 2, -12, length, 4, '#b68850');
       this.rect(-length / 2 + 4, -5, length - 8, 2, '#a06b3d');

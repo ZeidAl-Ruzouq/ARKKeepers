@@ -75,7 +75,7 @@ test('full round finishes after throttled ticks and ties share first place', () 
   assert.deepEqual(m.winners, ['a', 'b']);
   assert.deepEqual(snapshot(m, 'a').winners, m.winners);
   assert.equal(typeof m.players[0].finishTime, 'number');
-  assert.ok(m.players[0].finishTime <= 240);
+  assert.ok(m.players[0].finishTime <= 120);
   assert.equal(resetMatch(m), true);
   assert.equal(m.phase, 'lobby');
   assert.equal(m.players[0].distance, 0);
@@ -126,17 +126,17 @@ test('dense courses retain a reachable clear route across many seeds', () => {
   const kinds = new Set();
   for (let seed = 0; seed < 100; seed++) {
     const rows = buildCourse(seed);
-    assert.ok(rows.length > 100);
+    assert.ok(rows.length > 45);
     let previous = 2;
     for (const row of rows) {
       assert.ok(Math.abs(row.safeLane - previous) <= 1);
       assert.ok(!row.lanes.includes(row.safeLane));
-      assert.ok(row.lanes.length >= 2 && row.lanes.length <= 3);
+      assert.ok(row.lanes.length >= 1 && row.lanes.length <= 3);
       kinds.add(row.kind);
       previous = row.safeLane;
     }
   }
-  assert.equal(kinds.size, 7);
+  assert.equal(kinds.size, 12);
 });
 test('a tall cart must be dodged even during a jump', () => {
   const m = race();
@@ -159,6 +159,6 @@ test('following the clear corridor avoids every obstacle without jumping', () =>
     }
     assert.equal(m.players[0].hits, 0, 'safe route for seed ' + seed);
     assert.equal(typeof m.players[0].finishTime, 'number');
-    assert.ok(m.players[0].finishTime < 170);
+    assert.ok(m.players[0].finishTime < 90);
   }
 });

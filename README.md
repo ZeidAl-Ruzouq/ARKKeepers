@@ -1,29 +1,28 @@
 # The Arkkeepers — Race to Camp
 
-Two teams. One trail. A pocket full of coins.
+Two teams. One short, chaotic trail.
 
-Race as the **Israelites** or **Amalekites** through a 3D desert camp. Jump logs, dodge carts, grab coins, and send a dust jar toward the other team. Everyone keeps running. Nobody gets knocked out.
+Race through an oasis, limestone pass, stone terraces, a dry riverbed, and camp. Dodge charging rams, crossing herds, rolling boulders, swinging timber, and dust gusts. Every room gets a different route.
 
 **[Play The Arkkeepers](https://zeidal-ruzouq.github.io/ARKKeepers/)**
 
 ## Get racing
 
-Host a race and share the room code. Two to eight friends play on their own devices. Pick a team and start. The team with the fastest average arrival wins, so every runner matters.
+Host and share the room code. Two to eight friends join on their own devices. Teams are drawn randomly and kept as even as possible. A race takes around a minute and a half, with a two-minute limit. Fastest average team arrival wins.
 
-Swipe sideways and tap to jump. On a keyboard, use **← / →** and **Space / ↑**. Press **Q** or the item button to use a gadget.
+Swipe sideways and tap to jump. Keyboard: **← / →**, **Space / ↑**, **Q** for a gadget, **Shift** for sprint.
 
-- **Coins** pop into your pouch. Five pickups without a collision earn a bonus. Eight coins buy a dust jar.
-- **Dates** give a speed burst. **Shields** block one hit. **Wind charms** pull in nearby coins.
-- **Dust jars and slings** briefly slow a rival. A short recovery window prevents repeated attacks.
+- **Six coins buy a six-second sprint.** Every ten collected coins also add 2% to your running speed, up to 10%. Spending them keeps that speed benefit.
+- **Four coins buy a dust jar.** Picked-up tools stack up to three uses and automatically target a rival.
+- **Dates, shields, and wind charms** activate when collected. Pickups are larger, more frequent, and easier to grab from a nearby lane.
+- **Dust jars and slings** briefly slow opponents. Shields and a recovery window prevent repeated attacks.
 
-An original instrumental loop plays during the race, with plucked strings, flute, bass, and hand percussion. Everyone can rotate the 3D Ark at the end.
-
-Keep the host page open. Rooms use PeerJS and WebRTC; some restricted school networks may block connections.
+Original music plays throughout, and everyone can explore the 3D Ark at the end. Keep the host page open. Rooms use PeerJS and WebRTC; some school networks may block connections.
 
 ## Inside the repo
 
-- **[docs/multiplayer/](docs/multiplayer/)** — team rules, collectible items, connections, controls, and the 3D world. A canvas fallback supports browsers without WebGL.
-- **[docs/game/](docs/game/)** — the original music, sound effects, and fallback drawing tools.
+- **[docs/multiplayer/](docs/multiplayer/)** — race rules, random teams, coins, items, connections, controls, 3D models, and landscape placement. A canvas fallback supports browsers without WebGL.
+- **[docs/game/](docs/game/)** — music, sound effects, and fallback drawing tools.
 - **[docs/ark/](docs/ark/)** — the Ark viewer. [Download the model](docs/assets/ark.glb).
 - **[docs/styles/](docs/styles/)** — menus and touch controls.
 - **[docs/vendor/](docs/vendor/)** — locally hosted Three.js and PeerJS, with their licenses.

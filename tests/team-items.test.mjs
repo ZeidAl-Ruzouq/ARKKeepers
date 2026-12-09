@@ -6,7 +6,9 @@ import {
   startMatch,
   stepMatch,
   acceptInput,
-  setTeam,
+  assignTeams,
+  SPRINT_COST,
+  DUST_COST,
   teamStats,
   snapshot,
   resetMatch,
@@ -24,20 +26,18 @@ function race(count = 2) {
   m.pickups = [];
   return m;
 }
-test('two teams are assigned evenly, chosen in the lobby, and locked after starting', () => {
-  const m = createMatch(42);
-  for (let i = 0; i < 5; i++) addPlayer(m, String(i), 'R');
-  assert.deepEqual(
-    teamStats(m.players).map((t) => t.count),
-    [3, 2],
-  );
-  assert.equal(setTeam(m, '0', '__proto__'), false);
-  assert.equal(setTeam(m, '1', 'israelites'), true);
-  assert.equal(setTeam(m, '3', 'israelites'), true);
-  assert.equal(startMatch(m), false);
-  setTeam(m, '3', 'amalekites');
-  assert.equal(startMatch(m), true);
-  assert.equal(setTeam(m, '0', 'amalekites'), false);
+test('teams are randomly shuffled and balanced for every room size', () => {
+  const arrangements = new Set();
+  for (let seed = 0; seed < 40; seed++)
+    for (let count = 2; count <= 8; count++) {
+      const m = createMatch(seed);
+      for (let i = 0; i < count; i++) addPlayer(m, String(i), 'R');
+      assert.equal(startMatch(m), true);
+      const counts = teamStats(m.players).map((t) => t.count);
+      assert.ok(Math.abs(counts[0] - counts[1]) <= 1);
+      if (count === 4) arrangements.add(m.players.map((p) => p.team).join(','));
+    }
+  assert.ok(arrangements.size >= 4);
 });
 test('coins are collected by position, personal to each runner, with streak bonuses', () => {
   const m = race();
@@ -57,11 +57,11 @@ test('coins are collected by position, personal to each runner, with streak bonu
 test('a dates boost speeds up its runner and then expires', () => {
   const m = race();
   m.pickups = [{ id: 0, distance: 18, lane: 2, kind: 'boost' }];
-  acceptInput(m, '1', { lane: 3 });
+  acceptInput(m, '1', { lane: 4 });
   stepMatch(m, 1.5);
   assert.ok(m.players[0].distance > m.players[1].distance);
   assert.ok(m.players[0].speed > RUN_SPEED);
-  stepMatch(m, 4);
+  stepMatch(m, 7);
   assert.equal(m.players[0].speed, RUN_SPEED);
 });
 test('a bronze shield absorbs one obstacle rather than granting permanent immunity', () => {
@@ -88,21 +88,24 @@ test('the wind charm collects passing coins from other lanes', () => {
 });
 test('gadgets spend coins, target opponents, and reject duplicate uses and free attacks', () => {
   const m = race(3);
+  m.players[0].team = 'israelites';
+  m.players[1].team = 'amalekites';
+  m.players[2].team = 'israelites';
   acceptInput(m, '0', { use: 1 });
   assert.equal(m.players[1].slowUntil, 0);
-  m.players[0].coins = 8;
+  m.players[0].coins = DUST_COST;
   acceptInput(m, '0', { use: 2 });
   assert.equal(m.players[0].coins, 0);
   assert.ok(m.players[1].slowUntil > m.clock);
   assert.equal(m.players[2].slowUntil, 0);
   const slow = m.players[1].slowUntil;
-  m.players[0].coins = 8;
+  m.players[0].coins = DUST_COST;
   acceptInput(m, '0', { use: 2 });
-  assert.equal(m.players[0].coins, 8);
+  assert.equal(m.players[0].coins, DUST_COST);
   assert.equal(m.players[1].slowUntil, slow);
   stepMatch(m, 0.4);
   assert.ok(m.players[1].speed < RUN_SPEED);
-  stepMatch(m, 2);
+  stepMatch(m, 3);
   assert.equal(m.players[1].speed, RUN_SPEED);
 });
 test('shields block thrown gadgets and protection prevents chained slowdowns', () => {
@@ -120,6 +123,9 @@ test('shields block thrown gadgets and protection prevents chained slowdowns', (
 });
 test('team results use average arrival time so unequal team sizes remain fair', () => {
   const m = race(3);
+  m.players[0].team = 'israelites';
+  m.players[1].team = 'amalekites';
+  m.players[2].team = 'israelites';
   m.players.forEach((p, i) => {
     p.distance = FINISH_DISTANCE;
     p.finishTime = i === 1 ? 110 : 100;
@@ -139,4 +145,45 @@ test('collectibles are deterministic and contain coins and every power-up', () =
   const kinds = new Set();
   for (let seed = 0; seed < 20; seed++) for (const item of buildPickups(seed)) kinds.add(item.kind);
   assert.deepEqual([...kinds].sort(), ['boost', 'coin', 'dust', 'magnet', 'shield', 'sling']);
+});
+test('coins can buy a sprint, duplicate requests cannot spend twice, and the boost expires', () => {
+  const m = race();
+  const p = m.players[0];
+  p.coins = 12;
+  acceptInput(m, '0', { sprint: 1 });
+  assert.equal(p.coins, 12 - SPRINT_COST);
+  assert.ok(p.boostUntil > m.clock);
+  acceptInput(m, '0', { sprint: 1 });
+  acceptInput(m, '0', { sprint: 2 });
+  assert.equal(p.coins, 6);
+  stepMatch(m, 1);
+  assert.ok(p.speed > RUN_SPEED);
+  stepMatch(m, 7);
+  assert.equal(p.speed, RUN_SPEED);
+  acceptInput(m, '0', { sprint: 3 });
+  assert.equal(p.coins, 0);
+});
+test('collected coins keep a capped speed benefit even after spending them', () => {
+  const m = race();
+  const p = m.players[0];
+  p.coinsCollected = 100;
+  p.coins = 0;
+  stepMatch(m, 0.5);
+  assert.ok(Math.abs(p.speed - RUN_SPEED * 1.1) < 0.001);
+  p.coinsCollected = 1000;
+  stepMatch(m, 0.5);
+  assert.ok(Math.abs(p.speed - RUN_SPEED * 1.1) < 0.001);
+});
+test('power-ups collect from an adjacent lane and tools stack instead of disappearing', () => {
+  const m = race();
+  m.pickups = [
+    { id: 0, distance: 2, lane: 3, kind: 'dust' },
+    { id: 1, distance: 4, lane: 3, kind: 'dust' },
+  ];
+  stepMatch(m, 0.3);
+  assert.equal(m.players[0].gadget, 'dust');
+  assert.equal(m.players[0].gadgetCharges, 2);
+  acceptInput(m, '0', { use: 1 });
+  assert.equal(m.players[0].gadgetCharges, 1);
+  assert.equal(m.players[0].gadget, 'dust');
 });

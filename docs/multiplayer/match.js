@@ -1,6 +1,6 @@
-export const INTRO_SECONDS = 8;
-export const ROUND_SECONDS = 240;
-export const FINISH_DISTANCE = 4000;
+export const INTRO_SECONDS = 4;
+export const ROUND_SECONDS = 120;
+export const FINISH_DISTANCE = 2000;
 export const RUN_SPEED = 24;
 export const MAX_PLAYERS = 8;
 export const LANE_COUNT = 5;
@@ -16,6 +16,8 @@ export const ITEM_NAMES = {
   dust: 'Dust jar',
   sling: 'Sling',
 };
+export const SPRINT_COST = 6;
+export const DUST_COST = 4;
 export const SASHES = [
   '#80c4d0',
   '#e5aa78',
@@ -53,46 +55,80 @@ export function buildCourse(seed) {
       const j = Math.floor(random() * (i + 1));
       [blocked[i], blocked[j]] = [blocked[j], blocked[i]];
     }
-    const kind = ['log', 'stones', 'gap', 'jars', 'cart', 'barrier', 'puddle'][
-      Math.floor(random() * 7)
-    ];
+    const moving = rows.length % 3 === 2;
+    const kinds = moving
+      ? ['ram', 'boulder', 'herd', 'swing', 'gust']
+      : ['log', 'stones', 'gap', 'jars', 'cart', 'barrier', 'puddle'];
+    const kind = kinds[Math.floor(random() * kinds.length)];
+    const sideLanes =
+      safe < 2
+        ? Array.from({ length: 4 - safe }, (_, i) => safe + 1 + i)
+        : Array.from({ length: safe }, (_, i) => i);
+    const motionLanes = sideLanes.slice(0, Math.min(kind === 'herd' ? 3 : 2, sideLanes.length));
     rows.push({
       distance,
-      lanes: blocked.slice(0, count),
+      lanes: moving ? [motionLanes[0]] : blocked.slice(0, count),
+      motionLanes: moving ? motionLanes : null,
+      phase: random() * Math.PI * 2,
       safeLane: safe,
       kind,
-      jumpable: kind !== 'cart',
+      jumpable: kind !== 'cart' && kind !== 'gust',
     });
   }
   return rows;
 }
 
+export function hazardPose(row, lane, clock) {
+  const t = clock * 1.6 + (row.phase || 0);
+  const motion = row.motionLanes;
+  const min = motion?.[0] ?? lane,
+    max = motion?.at(-1) ?? lane;
+  const moving = !!motion;
+  return {
+    lane:
+      row.kind === 'swing'
+        ? lane + 0.32 * Math.sin(t)
+        : moving
+          ? min + (max - min) * (0.5 + 0.5 * Math.sin(t * 0.7))
+          : lane,
+    distance:
+      row.distance +
+      (row.kind === 'ram' ? -7 * Math.sin(t) : row.kind === 'boulder' ? 4 * Math.sin(t * 0.8) : 0),
+    phase: t,
+  };
+}
 export function buildPickups(seed) {
-  const random = randomGenerator(seed ^ 0x7f4a7c15);
-  const course = buildCourse(seed);
-  const items = [];
+  const course = buildCourse(seed),
+    items = [];
   let index = 0;
-  for (let d = 55; d < FINISH_DISTANCE - 80; d += 40) {
+  for (let d = 36; d < FINISH_DISTANCE - 45; d += 26) {
     const next = course.find((row) => row.distance >= d);
     const lane = next?.safeLane ?? CENTER_LANE;
     const kind =
-      index % 5 === 3
-        ? ['boost', 'shield', 'magnet', 'dust', 'sling'][Math.floor(random() * 5)]
+      index % 4 === 3
+        ? ['boost', 'shield', 'magnet', 'dust', 'sling'][(Math.floor(index / 4) + (seed >>> 0)) % 5]
         : 'coin';
-    const count = kind === 'coin' ? 3 : 1;
-    for (let j = 0; j < count; j++)
-      items.push({ id: items.length, distance: d + j * 7, lane, kind });
+    for (let j = 0; j < (kind === 'coin' ? 3 : 1); j++)
+      items.push({ id: items.length, distance: d + j * 6, lane, kind });
     index++;
   }
   return items;
 }
-export function setTeam(match, id, team) {
-  const player = match.players.find((p) => p.id === id);
-  if (match.phase !== 'lobby' || !player || typeof team !== 'string' || !Object.hasOwn(TEAMS, team))
-    return false;
-  player.team = team;
-  player.color = TEAMS[team].color;
-  return true;
+export function assignTeams(match, salt = 0) {
+  const players = match.players.filter((p) => p.connected);
+  const random = randomGenerator(
+    (match.seed ^ Math.imul(match.round + 1, 2654435761) ^ salt) >>> 0,
+  );
+  for (let i = players.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [players[i], players[j]] = [players[j], players[i]];
+  }
+  const first = random() > 0.5 ? 0 : 1,
+    teams = Object.keys(TEAMS);
+  players.forEach((p, i) => {
+    p.team = teams[(i + first) % 2];
+    p.color = TEAMS[p.team].color;
+  });
 }
 export function teamStats(players, elapsed = 0) {
   return Object.entries(TEAMS).map(([id, team]) => {
@@ -161,6 +197,11 @@ function resetRunner(player) {
     finishTime: null,
     speed: 0,
     coins: 0,
+    coinsCollected: 0,
+    sprintNumber: 0,
+    sprintReadyAt: 0,
+    gadgetCharges: 0,
+    checkedHazards: new Set(),
     nextPickup: 0,
     useNumber: 0,
     gadget: null,
@@ -200,24 +241,24 @@ export function addPlayer(match, id, name) {
   player.color = TEAMS[player.team].color;
   resetRunner(player);
   match.players.push(player);
+  assignTeams(match, match.players.length);
   return player;
 }
 
 export function disconnectPlayer(match, id) {
-  if (match.phase === 'lobby') match.players = match.players.filter((player) => player.id !== id);
-  else {
+  if (match.phase === 'lobby') {
+    match.players = match.players.filter((player) => player.id !== id);
+    assignTeams(match, match.players.length);
+  } else {
     const player = match.players.find((player) => player.id === id);
     if (player) player.connected = false;
   }
 }
 
 export function startMatch(match) {
-  if (
-    match.phase !== 'lobby' ||
-    Object.keys(TEAMS).some((team) => !match.players.some((p) => p.connected && p.team === team))
-  )
-    return false;
+  if (match.phase !== 'lobby' || match.players.filter((p) => p.connected).length < 2) return false;
   match.round++;
+  assignTeams(match, Math.floor(match.clock * 1000));
   match.phase = 'intro';
   match.phaseAt = match.clock;
   match.firstFinishAt = null;
@@ -240,6 +281,7 @@ export function resetMatch(match) {
   match.course = buildCourse(match.seed);
   match.pickups = buildPickups(match.seed);
   for (const player of match.players) resetRunner(player);
+  assignTeams(match, match.round);
   return true;
 }
 
@@ -272,27 +314,41 @@ export function acceptInput(match, id, input) {
     player.useNumber = input.use;
     useGadget(match, player);
   }
+  if (Number.isSafeInteger(input.sprint) && input.sprint > player.sprintNumber) {
+    player.sprintNumber = input.sprint;
+    if (
+      player.coins >= SPRINT_COST &&
+      match.clock >= player.sprintReadyAt &&
+      player.boostUntil < match.clock + 2
+    ) {
+      player.coins -= SPRINT_COST;
+      player.boostUntil = match.clock + 6;
+      player.sprintReadyAt = match.clock + 8;
+      event(match, 'sprint', player);
+    }
+  }
 }
 
 function useGadget(match, player) {
   if (match.clock < player.gadgetReadyAt) return;
-  const kind = player.gadget || (player.coins >= 8 ? 'dust' : null);
+  const kind = player.gadget || (player.coins >= DUST_COST ? 'dust' : null);
   if (!kind) return;
   const rivals = match.players.filter(
     (p) =>
       p.connected &&
       p.team !== player.team &&
       p.finishTime === null &&
-      Math.abs(p.distance - player.distance) < 220,
+      Math.abs(p.distance - player.distance) < 350,
   );
   rivals.sort(
     (a, b) => Math.abs(a.distance - player.distance) - Math.abs(b.distance - player.distance),
   );
   const target = rivals[0];
   if (!target) return;
-  if (!player.gadget) player.coins -= 8;
-  player.gadget = null;
-  player.gadgetReadyAt = match.clock + 3;
+  if (!player.gadget) player.coins -= DUST_COST;
+  player.gadgetCharges = Math.max(0, player.gadgetCharges - 1);
+  if (!player.gadgetCharges) player.gadget = null;
+  player.gadgetReadyAt = match.clock + 2.4;
   event(match, 'gadget', player, { kind, target: target.id });
   if (target.shieldUntil > match.clock) {
     target.shieldUntil = 0;
@@ -300,20 +356,24 @@ function useGadget(match, player) {
     return;
   }
   if (target.guardUntil > match.clock) return;
-  target.slowUntil = match.clock + (kind === 'sling' ? 1.3 : 1.8);
-  target.guardUntil = match.clock + 4;
+  target.slowUntil = match.clock + (kind === 'sling' ? 2 : 2.7);
+  target.guardUntil = match.clock + 5;
   event(match, 'slowed', target, { kind, source: player.id });
 }
 function collect(match, player, item, now) {
   if (item.kind === 'coin') {
     player.combo++;
     player.coins += player.combo % 5 === 0 ? 3 : 1;
+    player.coinsCollected++;
     event(match, 'coin', player, { amount: player.combo % 5 === 0 ? 3 : 1, combo: player.combo });
   } else {
-    if (item.kind === 'boost') player.boostUntil = now + 4;
-    if (item.kind === 'shield') player.shieldUntil = now + 9;
-    if (item.kind === 'magnet') player.magnetUntil = now + 7;
-    if (item.kind === 'dust' || item.kind === 'sling') player.gadget = item.kind;
+    if (item.kind === 'boost') player.boostUntil = now + 6;
+    if (item.kind === 'shield') player.shieldUntil = now + 12;
+    if (item.kind === 'magnet') player.magnetUntil = now + 10;
+    if (item.kind === 'dust' || item.kind === 'sling') {
+      player.gadget = item.kind;
+      player.gadgetCharges = Math.min(3, player.gadgetCharges + 1);
+    }
     event(match, 'pickup', player, { kind: item.kind });
   }
 }
@@ -333,34 +393,48 @@ function advanceRunner(match, player, dt, now) {
   const speed =
     RUN_SPEED *
     (now < player.stumbleUntil ? 0.32 : 1) *
-    (now < player.boostUntil ? 1.36 : 1) *
+    (now < player.boostUntil ? 1.55 : 1) *
+    (1 + Math.min(0.1, Math.floor(player.coinsCollected / 10) * 0.02)) *
     (now < player.slowUntil ? 0.58 : 1);
   player.speed = speed;
   const before = player.distance;
   player.distance = Math.min(FINISH_DISTANCE, before + speed * dt);
-  while (match.course[player.nextObstacle]?.distance <= player.distance) {
-    const row = match.course[player.nextObstacle++];
-    const blocked = row.lanes.some((lane) => Math.abs(player.lane - lane) < 0.43);
-    if (
-      blocked &&
-      (row.jumpable === false || jumpHeight(player, now) < 0.27) &&
-      now >= player.stumbleUntil
-    ) {
-      if (player.shieldUntil > now) {
-        player.shieldUntil = 0;
-        event(match, 'block', player);
-        continue;
+  while (match.course[player.nextObstacle]?.distance + 12 < before) player.nextObstacle++;
+  for (
+    let i = player.nextObstacle;
+    i < match.course.length && match.course[i].distance - 12 <= player.distance;
+    i++
+  ) {
+    const row = match.course[i];
+    for (const lane of row.lanes) {
+      const key = i + ':' + lane;
+      if (player.checkedHazards.has(key)) continue;
+      const previous = hazardPose(row, lane, now - dt),
+        pose = hazardPose(row, lane, now);
+      if (before >= previous.distance || player.distance < pose.distance) continue;
+      player.checkedHazards.add(key);
+      const blocked = Math.abs(player.lane - pose.lane) < (row.kind === 'herd' ? 0.65 : 0.48);
+      if (
+        blocked &&
+        (row.jumpable === false || jumpHeight(player, now) < 0.32) &&
+        now >= player.stumbleUntil
+      ) {
+        if (player.shieldUntil > now) {
+          player.shieldUntil = 0;
+          event(match, 'block', player);
+          continue;
+        }
+        player.combo = 0;
+        player.hits++;
+        player.stumbleUntil = now + 0.8;
+        event(match, 'hit', player, { kind: row.kind });
       }
-      player.combo = 0;
-      player.hits++;
-      player.stumbleUntil = now + 0.95;
-      event(match, 'hit', player);
     }
   }
   while (match.pickups[player.nextPickup]?.distance <= player.distance) {
     const item = match.pickups[player.nextPickup++];
     if (
-      Math.abs(player.lane - item.lane) < 0.46 ||
+      Math.abs(player.lane - item.lane) < (item.kind === 'coin' ? 0.85 : 1.15) ||
       (item.kind === 'coin' && player.magnetUntil > now)
     )
       collect(match, player, item, now);
@@ -432,9 +506,11 @@ export function snapshot(match, recipient) {
     winners: [...match.winners],
     teamWinners: [...match.teamWinners],
     teams: teamStats(match.players, Math.max(0, match.clock - match.phaseAt)),
-    players: match.players.map(({ jumpNumber, useNumber, nextObstacle, ...player }) => ({
-      ...player,
-    })),
+    players: match.players.map(
+      ({ jumpNumber, useNumber, sprintNumber, nextObstacle, checkedHazards, ...player }) => ({
+        ...player,
+      }),
+    ),
     events: match.events,
   };
 }

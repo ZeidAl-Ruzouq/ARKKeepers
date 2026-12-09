@@ -1,6 +1,6 @@
-import { RoomSession } from './room.js?v=4';
-import { RunWorld } from './world.js?v=4';
-import { RunnerControls } from './controls.js?v=4';
+import { RoomSession } from './room.js?v=5';
+import { RunWorld } from './world.js?v=5';
+import { RunnerControls } from './controls.js?v=5';
 import {
   FINISH_DISTANCE,
   INTRO_SECONDS,
@@ -8,8 +8,10 @@ import {
   rankPlayers,
   TEAMS,
   ITEM_NAMES,
-} from './match.js?v=4';
-import { JourneyAudio } from '../game/sound.js?v=4';
+  SPRINT_COST,
+  DUST_COST,
+} from './match.js?v=5';
+import { JourneyAudio } from '../game/sound.js?v=5';
 import { ArkViewer } from '../ark/ark-viewer.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -29,6 +31,7 @@ const controls = new RunnerControls(canvas, {
   onLane: (lane) => session?.input({ lane }),
   onJump: (jump) => session?.input({ jump }),
   onUse: (use) => session?.input({ use }),
+  onSprint: (sprint) => session?.input({ sprint }),
 });
 
 function placeLabel(n) {
@@ -153,20 +156,13 @@ function renderLobby() {
     }
   }
   const count = state.players.filter((p) => p.connected).length;
-  const self = state.players.find((p) => p.id === session.id);
-  $('#joinIsraelites').setAttribute('aria-pressed', String(self?.team === 'israelites'));
-  $('#joinAmalekites').setAttribute('aria-pressed', String(self?.team === 'amalekites'));
-  const both = Object.keys(TEAMS).every((team) =>
-    state.players.some((p) => p.connected && p.team === team),
-  );
-  $('#startMatch').disabled = count < 2 || !both;
+  for (const team of state.teams || []) $('#' + team.id + 'Count').textContent = team.count;
+  $('#startMatch').disabled = count < 2;
   $('#lobbyStatus').textContent = session.host
     ? count < 2
       ? 'Invite a friend to race.'
-      : !both
-        ? 'Choose both teams to start.'
-        : count + ' runners ready'
-    : 'Waiting for the host';
+      : 'Random balanced teams · ' + count + ' ready'
+    : 'Teams drawn when the host starts';
 }
 function receiveState(next) {
   state = next;
@@ -177,7 +173,8 @@ function receiveState(next) {
     if (phase === 'intro') {
       const self = state.players.find((p) => p.id === session.id);
       controls.reset(self?.targetLane ?? 2);
-      session.input({ lane: controls.lane, jump: 0, use: 0 });
+      session.input({ lane: controls.lane, jump: 0, use: 0, sprint: 0 });
+      $('.race-prompt').textContent = 'Your team · ' + TEAMS[self.team].name;
       $('#worldDescription').textContent =
         'The advance failed. Moses and the Ark stayed in camp. Race back to camp.';
     }
@@ -210,6 +207,10 @@ function receiveState(next) {
       void $('#coinCount').offsetWidth;
       $('#coinCount').classList.add('pop');
       if (event.combo % 5 === 0) toast('Trail streak · +3');
+    }
+    if (event.type === 'sprint') {
+      sound.pickup();
+      toast('Sprint!');
     }
     if (event.type === 'pickup') {
       sound.pickup();
@@ -288,8 +289,11 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('#itemToast').classList.remove('show'), 1600);
 }
-$('#joinIsraelites').onclick = () => session?.chooseTeam('israelites');
-$('#joinAmalekites').onclick = () => session?.chooseTeam('amalekites');
+
+$('#sprintButton').onclick = () => {
+  controls.sprint();
+  canvas.focus({ preventScroll: true });
+};
 $('#gadgetButton').onclick = () => {
   controls.use();
   canvas.focus({ preventScroll: true });
@@ -405,13 +409,25 @@ function frame(now) {
         gadgetCooldown > 0
           ? Math.ceil(gadgetCooldown) + 's'
           : self.gadget
-            ? ITEM_NAMES[self.gadget] + ' · Q'
-            : 'Dust jar · 8◉';
+            ? ITEM_NAMES[self.gadget] +
+              (self.gadgetCharges > 1 ? ' ×' + self.gadgetCharges : '') +
+              ' · Q'
+            : 'Dust jar · ' + DUST_COST + '◉';
       $('#gadgetButton').disabled =
-        gadgetCooldown > 0 || (!self.gadget && self.coins < 8) || self.finishTime !== null;
+        gadgetCooldown > 0 || (!self.gadget && self.coins < DUST_COST) || self.finishTime !== null;
+      const sprintCooldown = Math.max(0, self.sprintReadyAt - state.clock);
+      $('#sprintButton').textContent =
+        sprintCooldown > 0 ? Math.ceil(sprintCooldown) + 's' : 'Sprint · ' + SPRINT_COST + '◉';
+      $('#sprintButton').disabled =
+        self.coins < SPRINT_COST ||
+        sprintCooldown > 0 ||
+        self.boostUntil > state.clock + 2 ||
+        self.finishTime !== null;
       const buffs = [];
+      const stride = Math.min(10, Math.floor(self.coinsCollected / 10) * 2);
+      if (stride) buffs.push('Stride +' + stride + '%');
       for (const [key, label] of [
-        ['boostUntil', 'Dates'],
+        ['boostUntil', 'Speed'],
         ['shieldUntil', 'Shield'],
         ['magnetUntil', 'Wind charm'],
       ]) {

@@ -144,19 +144,19 @@ test('a replacement connection keeps the returning runner connected', async () =
     host.close();
   }
 });
-test('team choice is synchronized and starting requires both teams', async () => {
+test('random team assignment is synchronized and manual team changes are ignored', async () => {
   const options = { PeerClass: TestPeer, onState() {}, onStatus() {}, onError() {} };
   const host = new RoomSession(options),
     guest = new RoomSession(options);
   try {
     await host.create('Host');
     await guest.join('Guest', host.code);
-    guest.chooseTeam('israelites');
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(host.match.players[1].team, 'israelites');
-    assert.equal(host.start(), false);
-    host.chooseTeam('amalekites');
     assert.equal(host.start(), true);
+    const original = host.match.players[1].team;
+    guest.connection.send({ type: 'team', team: host.match.players[0].team });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(host.match.players[1].team, original);
+    assert.notEqual(host.match.players[0].team, host.match.players[1].team);
   } finally {
     guest.close();
     host.close();

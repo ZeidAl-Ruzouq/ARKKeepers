@@ -9,7 +9,7 @@
       content="Race your friends back to camp. A short multiplayer runner through the world of the Ark of the Covenant."
     />
     <title>The Arkkeepers — Race to Camp</title>
-    <link rel="stylesheet" href="styles/multiplayer.css?v=4" />
+    <link rel="stylesheet" href="styles/multiplayer.css?v=5" />
   </head>
   <body>
     <main id="game">
@@ -56,9 +56,9 @@
           <button id="copyCode" class="room-code" title="Copy invite link">
             <span id="roomCode"></span><span class="copy-label">Copy invite</span>
           </button>
-          <div class="team-choice" aria-label="Choose team">
-            <button id="joinIsraelites" type="button" aria-pressed="true">Israelites</button>
-            <button id="joinAmalekites" type="button" aria-pressed="false">Amalekites</button>
+          <div class="team-choice" aria-label="Random balanced teams">
+            <span class="team-israelites">Israelites <b id="israelitesCount">0</b></span>
+            <span class="team-amalekites">Amalekites <b id="amalekitesCount">0</b></span>
           </div>
           <ul id="runnerList" class="runner-list" aria-label="Runners"></ul>
           <div id="hostOptions" hidden>
@@ -105,8 +105,11 @@
           ><button id="moveRight" aria-label="Move right">›</button>
         </div>
         <div class="ability-controls">
+          <button id="sprintButton" title="Sprint · Shift" aria-label="Buy sprint">
+            Sprint · 6◉
+          </button>
           <button id="gadgetButton" title="Use gadget · Q" aria-label="Use gadget">
-            Dust jar · 8◉</button
+            Dust jar · 4◉</button
           ><button id="jumpButton">Jump</button>
         </div>
       </div>
@@ -157,6 +160,6 @@
       <div id="worldDescription" class="sr-only" role="status" aria-live="polite"></div>
     </main>
     <script src="vendor/peerjs.min.js"></script>
-    <script type="module" src="multiplayer/app.js?v=4"></script>
+    <script type="module" src="multiplayer/app.js?v=5"></script>
   </body>
 </html>
