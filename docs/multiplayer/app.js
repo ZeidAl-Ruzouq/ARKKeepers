@@ -301,8 +301,6 @@ async function toggleSound() {
 }
 $('#sound').onclick = toggleSound;
 $('#menuSound').onclick = toggleSound;
-$('#helpButton').onclick = () => $('#help').showModal();
-$('#closeHelp').onclick = () => $('#help').close();
 function openMenu() {
   if (session && phase !== 'finished') $('#menu').showModal();
 }
@@ -314,7 +312,6 @@ $('#menu').addEventListener('close', () => {
 window.addEventListener('keydown', (event) => {
   if (
     event.key === 'Escape' &&
-    !$('#help').open &&
     !$('#menu').open &&
     session &&
     phase !== 'finished'
